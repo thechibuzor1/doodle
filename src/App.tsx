@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import Canvas from './components/Canvas';
+import Toolbar from './components/Toolbar';
+import { useCanvas } from './hooks/useCanvas';
+import type { BrushSettings, Tool, Theme } from './types';
+
+export default function App() {
+  const [brush, setBrush] = useState<BrushSettings>({ color: '#000000', width: 3 });
+  const [tool, setTool] = useState<Tool>('pen');
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem('doodle:theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('doodle:theme', theme);
+  }, [theme]);
+
+  const handleThemeChange = (t: Theme) => {
+    setTheme(t);
+    if (t === 'dark' && brush.color === '#000000') {
+      setBrush({ ...brush, color: '#ffffff' });
+    } else if (t === 'light' && brush.color === '#ffffff') {
+      setBrush({ ...brush, color: '#000000' });
+    }
+  };
+
+  const {
+    canvasRef,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    clear,
+    undo,
+    redo,
+    exportPNG,
+    scale,
+    zoomBy,
+    resetZoom,
+    fitToDrawing,
+  } = useCanvas(brush, tool, theme);
+
+  return (
+    <div className="fixed inset-0 overflow-hidden">
+      <Canvas
+        canvasRef={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+      />
+      <Toolbar
+        brush={brush}
+        tool={tool}
+        theme={theme}
+        scale={scale}
+        onBrushChange={setBrush}
+        onToolChange={setTool}
+        onThemeChange={handleThemeChange}
+        onClear={clear}
+        onUndo={undo}
+        onRedo={redo}
+        onExport={exportPNG}
+        onZoomIn={() => zoomBy(1.25)}
+        onZoomOut={() => zoomBy(0.8)}
+        onResetZoom={resetZoom}
+        onFit={fitToDrawing}
+      />
+    </div>
+  );
+}
