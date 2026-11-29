@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BrushSettings, Point, Stroke, View, Tool, Theme } from "../types";
 import { drawStrokes } from "../lib/draw";
 import { loadStrokes, saveStrokes } from "../lib/storage";
+import { OneEuroPointFilter } from "../lib/smoothing";
+import { pressureToWidth } from "../lib/pressure";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 16;
@@ -21,6 +23,8 @@ type DragPanState = {
 };
 
 export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
+  const filterRef = useRef(new OneEuroPointFilter(1.0, 0.007));
+
   const [scale, setScaleState] = useState(1);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -54,6 +58,8 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
   const cursorRef = useRef<HTMLDivElement>(null);
   const lastScreenPosRef = useRef<Point | null>(null);
+
+  const penDetectedRef = useRef(false);
 
   const hideCursor = () => {
     if (cursorRef.current) cursorRef.current.style.opacity = "0";
@@ -518,6 +524,17 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       pointersRef.current.set(e.pointerId, screenPoint);
       e.currentTarget.setPointerCapture(e.pointerId);
 
+      const pointerType = e.pointerType; // 'mouse' | 'touch' | 'pen'
+
+      // Palm rejection: if a pen has been seen, ignore touch for drawing.
+      if (penDetectedRef.current && pointerType === "touch") {
+        return; // let it fall through to no-op; touch still pans via 2-pointer logic
+      }
+
+      if (pointerType === "pen") {
+        penDetectedRef.current = true;
+      }
+
       const wantsPan =
         e.button === 1 || // middle mouse
         spaceDownRef.current ||
@@ -547,13 +564,22 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
       if (pointersRef.current.size === 1) {
         const world = screenToWorld(screenPoint.x, screenPoint.y);
-        const { color, width } = brushRef.current;
+        const { color, width, pressureMode, pressureMin } = brushRef.current;
         const isEraser = toolRef.current === "eraser";
+
+        filterRef.current.reset();
+
+        const usePressure = pointerType === "pen" && pressureMode !== "off";
+        const initialPressure = usePressure
+          ? pressureToWidth(e.pressure, pressureMode, pressureMin)
+          : 1;
+
         currentStrokeRef.current = {
           points: [world],
           color: isEraser ? "#000000" : color,
           width,
           eraser: isEraser,
+          pressures: usePressure ? [initialPressure] : undefined,
         };
         render();
       }
@@ -607,15 +633,36 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
       // Drawing.
       if (pointersRef.current.size === 1 && currentStrokeRef.current) {
-        const world = screenToWorld(screenPoint.x, screenPoint.y);
+        const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
+        const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
+
         const pts = currentStrokeRef.current.points;
-        const prev = pts[pts.length - 1];
-        const dx = world.x - prev.x;
-        const dy = world.y - prev.y;
-        if (dx * dx + dy * dy >= 1.5 * 1.5) {
-          pts.push(world);
-          render();
+        const prs = currentStrokeRef.current.pressures;
+        const hasPressure = prs !== undefined;
+        const { pressureMode, pressureMin } = brushRef.current;
+
+        let added = false;
+
+        for (const ev of events) {
+          const world = screenToWorld(
+            ev.clientX - rect.left,
+            ev.clientY - rect.top,
+          );
+          const smoothed = filterRef.current.filter(world, ev.timeStamp);
+
+          const prev = pts[pts.length - 1];
+          const dx = smoothed.x - prev.x;
+          const dy = smoothed.y - prev.y;
+          if (dx * dx + dy * dy >= 1.5 * 1.5) {
+            pts.push(smoothed);
+            if (hasPressure && prs) {
+              prs.push(pressureToWidth(ev.pressure, pressureMode, pressureMin));
+            }
+            added = true;
+          }
         }
+
+        if (added) render();
       }
     },
     [render, screenToWorld, setView],

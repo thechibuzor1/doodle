@@ -174,6 +174,46 @@ export default function Toolbar(props: Props) {
                         </div>
                     </div>
 
+                    <div className="mt-3">
+                        <div className={`mb-2 text-[10px] font-semibold uppercase tracking-wider ${t.textFaint}`}>
+                            Pressure
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                            {(['off', 'linear', 'ease'] as const).map((mode) => {
+                                const active = brush.pressureMode === mode;
+                                return (
+                                    <button
+                                        key={mode}
+                                        onClick={() => onBrushChange({ ...brush, pressureMode: mode })}
+                                        className={`flex h-8 items-center justify-center rounded-lg text-xs font-medium capitalize transition-colors ${active ? t.btnActive : t.panelBtnIdle
+                                            }`}
+                                    >
+                                        {mode}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {brush.pressureMode !== 'off' && (
+                            <div className="mt-2 flex items-center gap-2">
+                                <span className={`text-xs ${t.textMuted}`}>Min width</span>
+                                <input
+                                    type="range"
+                                    min={5}
+                                    max={100}
+                                    step={5}
+                                    value={Math.round(brush.pressureMin * 100)}
+                                    onChange={(e) =>
+                                        onBrushChange({ ...brush, pressureMin: Number(e.target.value) / 100 })
+                                    }
+                                    className={`ml-auto w-24 ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
+                                />
+                                <span className={`w-10 text-xs tabular-nums ${t.textMuted}`}>
+                                    {Math.round(brush.pressureMin * 100)}%
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
                     <div className="mt-3 flex items-center gap-2">
                         <span className={`text-xs font-medium ${t.textMuted}`}>Preview</span>
                         <div

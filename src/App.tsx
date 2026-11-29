@@ -6,7 +6,14 @@ import type { BrushSettings, Tool, Theme } from './types';
 import { ThemeProvider } from './lib/ThemeProvider';
 
 export default function App() {
-  const [brush, setBrush] = useState<BrushSettings>({ color: '#000000', width: 3 });
+
+  const [brush, setBrush] = useState<BrushSettings>({
+    color: '#000000',
+    width: 3,
+    pressureMode: 'ease',
+    pressureMin: 0.2,
+  });
+  
   const [tool, setTool] = useState<Tool>('pen');
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('doodle:theme');

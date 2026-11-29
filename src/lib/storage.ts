@@ -1,6 +1,6 @@
-import type { Stroke } from '../types';
+import type { Stroke } from "../types";
 
-const KEY = 'doodle:strokes:v1';
+const KEY = "doodle:strokes:v1";
 
 export function loadStrokes(): Stroke[] {
   try {
@@ -8,7 +8,15 @@ export function loadStrokes(): Stroke[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed as Stroke[];
+
+    return parsed.map((s: Stroke) => ({
+      ...s,
+      pressures:
+        Array.isArray(s.pressures) && s.pressures.length === s.points.length
+          ? s.pressures
+          : undefined,
+    }));
+    
   } catch {
     return [];
   }
