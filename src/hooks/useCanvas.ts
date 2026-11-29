@@ -52,6 +52,9 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
   const dragPanRef = useRef<DragPanState | null>(null);
   const spaceDownRef = useRef(false);
 
+  const [version, setVersion] = useState(0);
+  const bumpVersion = useCallback(() => setVersion((v) => v + 1), []);
+
   // --- Theme ---
   const themeRef = useRef<Theme>(theme);
   const bgRef = useRef<string>(theme === "dark" ? "#0f0f0f" : "#ffffff");
@@ -176,9 +179,29 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       viewRef.current = clamped;
       setScaleState(clamped.scale);
       render();
-      updateCursor(); // ← refresh ring size/position after zoom
+      updateCursor?.();
+      bumpVersion();  
     },
-    [clampView, render],
+    [clampView, render, bumpVersion],
+  );
+
+  const jumpTo = useCallback(
+    (worldX: number, worldY: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.width / dpr;
+      const cssH = canvas.height / dpr;
+      const { scale } = viewRef.current;
+
+      // Center the main view on the given world point.
+      setView({
+        scale,
+        offsetX: cssW / 2 - worldX * scale,
+        offsetY: cssH / 2 - worldY * scale,
+      });
+    },
+    [setView],
   );
 
   // theme effect goes HERE, right after render
@@ -219,18 +242,20 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
   const undo = useCallback(() => {
     if (strokesRef.current.length === 0) return;
     const last = strokesRef.current.pop();
+    bumpVersion();
     if (last) redoRef.current.push(last);
     persist();
     render();
-  }, [persist, render]);
+  }, [persist, render, bumpVersion]);
 
   const redo = useCallback(() => {
     if (redoRef.current.length === 0) return;
     const next = redoRef.current.pop();
     if (next) strokesRef.current.push(next);
+    bumpVersion();
     persist();
     render();
-  }, [persist, render]);
+  }, [persist, render, bumpVersion]);
 
   function download(canvas: HTMLCanvasElement) {
     const url = canvas.toDataURL("image/png");
@@ -678,6 +703,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       if (pointersRef.current.size === 0) {
         if (currentStrokeRef.current) {
           strokesRef.current.push(currentStrokeRef.current);
+          bumpVersion();
           currentStrokeRef.current = null;
           redoRef.current = [];
           persist();
@@ -689,7 +715,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       }
       render();
     },
-    [persist, render],
+    [persist, render, bumpVersion],
   );
 
   // --- Wheel zoom / pan (desktop) ---
@@ -739,10 +765,11 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     if (strokesRef.current.length === 0) return;
     redoRef.current = [...strokesRef.current]; // stash the whole drawing
     strokesRef.current = [];
+    bumpVersion();
     currentStrokeRef.current = null;
     persist();
     render();
-  }, [persist, render]);
+  }, [persist, render, bumpVersion]);
 
   return {
     canvasRef,
@@ -761,5 +788,11 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     recenterOnDrawing,
     hideCursor,
     updateCursor,
+    version,
+    strokesRef,
+    viewRef,
+    setView,
+    bgRef,
+    jumpTo,
   };
 }

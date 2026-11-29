@@ -88,3 +88,16 @@ export const ChevronIcon = ({ open, ...props }: IconProps & { open: boolean }) =
     />
   </Base>
 );
+
+export const MapIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M9 4 3 7v13l6-3 6 3 6-3V4l-6 3-6-3z" />
+    <path d="M9 4v13M15 7v13" />
+  </Base>
+);
+
+export const CloseIcon = (props: IconProps) => (
+  <Base size={14} {...props}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Base>
+);

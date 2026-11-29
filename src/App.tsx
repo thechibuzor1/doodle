@@ -4,6 +4,7 @@ import Toolbar from './components/Toolbar';
 import { useCanvas } from './hooks/useCanvas';
 import type { BrushSettings, Tool, Theme } from './types';
 import { ThemeProvider } from './lib/ThemeProvider';
+import Minimap from './components/Minimap';
 
 export default function App() {
 
@@ -13,7 +14,7 @@ export default function App() {
     pressureMode: 'ease',
     pressureMin: 0.2,
   });
-  
+
   const [tool, setTool] = useState<Tool>('pen');
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('doodle:theme');
@@ -55,6 +56,11 @@ export default function App() {
     zoomBy,
     resetZoom,
     fitToDrawing,
+    version,
+    strokesRef,
+    viewRef,
+    bgRef,
+    jumpTo,
   } = useCanvas(brush, tool, theme);
 
   return (
@@ -84,6 +90,15 @@ export default function App() {
           onZoomOut={() => zoomBy(0.8)}
           onResetZoom={resetZoom}
           onFit={fitToDrawing}
+        />
+        <Minimap
+          strokesRef={strokesRef}
+          viewRef={viewRef}
+          version={version}
+          scale={scale}
+          bgRef={bgRef}
+          onJump={jumpTo}
+          mainCanvasRef={canvasRef}
         />
       </div>
     </ThemeProvider>
