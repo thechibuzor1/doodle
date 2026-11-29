@@ -3,6 +3,7 @@ import Canvas from './components/Canvas';
 import Toolbar from './components/Toolbar';
 import { useCanvas } from './hooks/useCanvas';
 import type { BrushSettings, Tool, Theme } from './types';
+import { ThemeProvider } from './lib/ThemeProvider';
 
 export default function App() {
   const [brush, setBrush] = useState<BrushSettings>({ color: '#000000', width: 3 });
@@ -24,6 +25,13 @@ export default function App() {
       setBrush({ ...brush, color: '#000000' });
     }
   };
+  const handleToolChange = (t: Tool) => {
+  setTool(t);
+  // Give the eraser a usable default size.
+  if (t === 'eraser' && brush.width < 8) {
+    setBrush({ ...brush, width: 16 });
+  }
+};
 
   const {
     canvasRef,
@@ -41,30 +49,32 @@ export default function App() {
   } = useCanvas(brush, tool, theme);
 
   return (
-    <div className="fixed inset-0 overflow-hidden">
-      <Canvas
-        canvasRef={canvasRef}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-      />
-      <Toolbar
-        brush={brush}
-        tool={tool}
-        theme={theme}
-        scale={scale}
-        onBrushChange={setBrush}
-        onToolChange={setTool}
-        onThemeChange={handleThemeChange}
-        onClear={clear}
-        onUndo={undo}
-        onRedo={redo}
-        onExport={exportPNG}
-        onZoomIn={() => zoomBy(1.25)}
-        onZoomOut={() => zoomBy(0.8)}
-        onResetZoom={resetZoom}
-        onFit={fitToDrawing}
-      />
-    </div>
+    <ThemeProvider value={theme}>
+      <div className="fixed inset-0 overflow-hidden">
+        <Canvas
+          canvasRef={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        />
+        <Toolbar
+          brush={brush}
+          tool={tool}
+          theme={theme}
+          scale={scale}
+          onBrushChange={setBrush}
+          onToolChange={handleToolChange}
+          onThemeChange={handleThemeChange}
+          onClear={clear}
+          onUndo={undo}
+          onRedo={redo}
+          onExport={exportPNG}
+          onZoomIn={() => zoomBy(1.25)}
+          onZoomOut={() => zoomBy(0.8)}
+          onResetZoom={resetZoom}
+          onFit={fitToDrawing}
+        />
+      </div>
+    </ThemeProvider>
   );
 }

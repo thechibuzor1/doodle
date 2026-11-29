@@ -14,58 +14,79 @@ export function drawStrokes(
   view: View,
   options: DrawOptions
 ) {
-  const { scale, offsetX, offsetY } = view;
+  const { width, height } = ctx.canvas;
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = options.background;
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  // ---- Layer 1: background + grid ----
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = width;
+  bgCanvas.height = height;
+  const bgCtx = bgCanvas.getContext('2d');
+  if (!bgCtx) return;
+
+  bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+  bgCtx.fillStyle = options.background;
+  bgCtx.fillRect(0, 0, width, height);
 
   if (options.grid) {
-    drawGrid(ctx, view, dpr, options.gridColor);
+    drawGrid(bgCtx, view, dpr, options.gridColor);
   }
 
-  ctx.setTransform(
+  // ---- Layer 2: strokes (eraser uses destination-out HERE ONLY) ----
+  const inkCanvas = document.createElement('canvas');
+  inkCanvas.width = width;
+  inkCanvas.height = height;
+  const inkCtx = inkCanvas.getContext('2d');
+  if (!inkCtx) return;
+
+  const { scale, offsetX, offsetY } = view;
+  inkCtx.setTransform(
     dpr * scale, 0,
     0, dpr * scale,
     dpr * offsetX, dpr * offsetY
   );
-
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  inkCtx.lineCap = 'round';
+  inkCtx.lineJoin = 'round';
 
   for (const stroke of strokes) {
     if (stroke.points.length === 0) continue;
 
-    ctx.globalCompositeOperation = stroke.eraser ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
-    ctx.lineWidth = stroke.width;
+    inkCtx.globalCompositeOperation = stroke.eraser
+      ? 'destination-out'
+      : 'source-over';
+    inkCtx.strokeStyle = stroke.color;
+    inkCtx.fillStyle = stroke.color;
+    inkCtx.lineWidth = stroke.width;
 
     if (stroke.points.length === 1) {
       const p = stroke.points[0];
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, stroke.width / 2, 0, Math.PI * 2);
-      ctx.fill();
+      inkCtx.beginPath();
+      inkCtx.arc(p.x, p.y, stroke.width / 2, 0, Math.PI * 2);
+      inkCtx.fill();
       continue;
     }
 
-    ctx.beginPath();
-    ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+    inkCtx.beginPath();
+    inkCtx.moveTo(stroke.points[0].x, stroke.points[0].y);
 
     if (stroke.points.length === 2) {
-      ctx.lineTo(stroke.points[1].x, stroke.points[1].y);
+      inkCtx.lineTo(stroke.points[1].x, stroke.points[1].y);
     } else {
       for (let i = 1; i < stroke.points.length - 1; i++) {
         const p = stroke.points[i];
         const next = stroke.points[i + 1];
         const mid = { x: (p.x + next.x) / 2, y: (p.y + next.y) / 2 };
-        ctx.quadraticCurveTo(p.x, p.y, mid.x, mid.y);
+        inkCtx.quadraticCurveTo(p.x, p.y, mid.x, mid.y);
       }
       const last = stroke.points[stroke.points.length - 1];
-      ctx.lineTo(last.x, last.y);
+      inkCtx.lineTo(last.x, last.y);
     }
-    ctx.stroke();
+    inkCtx.stroke();
   }
+  inkCtx.globalCompositeOperation = 'source-over';
 
-  ctx.globalCompositeOperation = 'source-over';
+  // ---- Layer 3: composite ----
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(bgCanvas, 0, 0);
+  ctx.drawImage(inkCanvas, 0, 0);
 }

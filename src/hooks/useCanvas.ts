@@ -70,13 +70,71 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     });
   }, []);
 
+  const clampView = useCallback((view: View): View => {
+    const canvas = canvasRef.current;
+    if (!canvas) return view;
+    if (strokesRef.current.length === 0) return view;
+
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.width / dpr;
+    const cssH = canvas.height / dpr;
+
+    // Bounding box of the drawing in world coords.
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const stroke of strokesRef.current) {
+      for (const p of stroke.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    if (!Number.isFinite(minX)) return view;
+
+    // Project bbox to screen space under this view.
+    const { scale, offsetX, offsetY } = view;
+    const left = minX * scale + offsetX;
+    const top = minY * scale + offsetY;
+    const right = maxX * scale + offsetX;
+    const bottom = maxY * scale + offsetY;
+
+    // We require at least MARGIN px of the bbox to be on-screen in each axis.
+    const MARGIN = 60;
+
+    let newOffsetX = offsetX;
+    let newOffsetY = offsetY;
+
+    // Horizontal clamp.
+    if (right < MARGIN) {
+      // bbox is entirely to the left of viewport → push it right.
+      newOffsetX += MARGIN - right;
+    } else if (left > cssW - MARGIN) {
+      // bbox is entirely to the right → push it left.
+      newOffsetX -= left - (cssW - MARGIN);
+    }
+
+    // Vertical clamp.
+    if (bottom < MARGIN) {
+      newOffsetY += MARGIN - bottom;
+    } else if (top > cssH - MARGIN) {
+      newOffsetY -= top - (cssH - MARGIN);
+    }
+
+    if (newOffsetX === offsetX && newOffsetY === offsetY) return view;
+    return { scale, offsetX: newOffsetX, offsetY: newOffsetY };
+  }, []);
+
   const setView = useCallback(
     (next: View) => {
-      viewRef.current = next;
-      setScaleState(next.scale);
+      const clamped = clampView(next);
+      viewRef.current = clamped;
+      setScaleState(clamped.scale);
       render();
     },
-    [render],
+    [clampView, render],
   );
 
   // theme effect goes HERE, right after render
@@ -130,28 +188,81 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     render();
   }, [persist, render]);
 
+  function download(canvas: HTMLCanvasElement) {
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `doodle-${Date.now()}.png`;
+    a.click();
+  }
+
   const exportPNG = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const strokes = strokesRef.current;
+    const dpr = window.devicePixelRatio || 1;
+    const EXPORT_SCALE = 2;
+    const exportDpr = dpr * EXPORT_SCALE; // effective pixel density of the output
+
     const off = document.createElement("canvas");
-    off.width = canvas.width;
-    off.height = canvas.height;
+    off.width = canvas.width * EXPORT_SCALE;
+    off.height = canvas.height * EXPORT_SCALE;
     const octx = off.getContext("2d");
     if (!octx) return;
 
-    const dpr = window.devicePixelRatio || 1;
-    drawStrokes(octx, strokesRef.current, dpr, viewRef.current, {
+    // Empty canvas: blank background at full export size.
+    if (strokes.length === 0) {
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.fillStyle = bgRef.current;
+      octx.fillRect(0, 0, off.width, off.height);
+      download(off);
+      return;
+    }
+
+    // Bounding box of all strokes, in world coords.
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const stroke of strokes) {
+      for (const p of stroke.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    if (!Number.isFinite(minX)) return;
+
+    const maxStrokeWidth = strokes.reduce((m, s) => Math.max(m, s.width), 0);
+    const half = maxStrokeWidth / 2;
+    const PAD = 40;
+
+    const worldW = Math.max(1, maxX - minX + PAD * 2 + half * 2);
+    const worldH = Math.max(1, maxY - minY + PAD * 2 + half * 2);
+
+    // CSS size of the EXPORT canvas (not the display canvas).
+    const exportCssW = off.width / exportDpr;
+    const exportCssH = off.height / exportDpr;
+
+    const fitScale = Math.min(exportCssW / worldW, exportCssH / worldH);
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const exportView: View = {
+      scale: fitScale,
+      offsetX: exportCssW / 2 - cx * fitScale,
+      offsetY: exportCssH / 2 - cy * fitScale,
+    };
+
+    drawStrokes(octx, strokes, exportDpr, exportView, {
       background: bgRef.current,
       grid: false,
       gridColor: "",
     });
 
-    const url = off.toDataURL("image/png");
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `doodle-${Date.now()}.png`;
-    a.click();
+    download(off);
   }, []);
 
   const zoomBy = useCallback(
@@ -260,6 +371,46 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     });
   }, [resetZoom, setView]);
 
+  const recenterOnDrawing = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.width / dpr;
+    const cssH = canvas.height / dpr;
+
+    if (strokesRef.current.length === 0) {
+      setView({
+        scale: viewRef.current.scale,
+        offsetX: cssW / 2,
+        offsetY: cssH / 2,
+      });
+      return;
+    }
+
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const stroke of strokesRef.current) {
+      for (const p of stroke.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    if (!Number.isFinite(minX)) return;
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const { scale } = viewRef.current;
+    setView({
+      scale,
+      offsetX: cssW / 2 - cx * scale,
+      offsetY: cssH / 2 - cy * scale,
+    });
+  }, [setView]);
+
   // --- Space-to-pan on desktop ---
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -291,6 +442,10 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       if (mod && (e.code === "Minus" || e.code === "NumpadSubtract")) {
         e.preventDefault();
         zoomBy(0.8);
+      }
+      if (mod && e.shiftKey && e.code === "KeyH") {
+        e.preventDefault();
+        recenterOnDrawing();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -355,7 +510,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
         currentStrokeRef.current = {
           points: [world],
           color: isEraser ? "#000000" : color,
-          width: isEraser ? width * 3 : width,
+          width,
           eraser: isEraser,
         };
         render();
@@ -510,5 +665,6 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     zoomBy,
     resetZoom,
     fitToDrawing,
+    recenterOnDrawing,
   };
 }
