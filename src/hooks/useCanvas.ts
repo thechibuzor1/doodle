@@ -52,6 +52,43 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
   const themeRef = useRef<Theme>(theme);
   const bgRef = useRef<string>(theme === "dark" ? "#0f0f0f" : "#ffffff");
 
+  const cursorRef = useRef<HTMLDivElement>(null);
+  const lastScreenPosRef = useRef<Point | null>(null);
+
+  const hideCursor = () => {
+    if (cursorRef.current) cursorRef.current.style.opacity = "0";
+  };
+
+  const updateCursor = (screenX?: number, screenY?: number) => {
+    if (screenX !== undefined && screenY !== undefined) {
+      lastScreenPosRef.current = { x: screenX, y: screenY };
+    }
+    const pos = lastScreenPosRef.current;
+    if (!pos) return;
+
+    const el = cursorRef.current;
+    if (!el) return;
+
+    const { scale } = viewRef.current;
+    const { width } = brushRef.current;
+    const isEraser = toolRef.current === "eraser";
+    const sizeOnScreen = Math.max(4, width * scale);
+
+    el.style.opacity = "1";
+    el.style.width = `${sizeOnScreen}px`;
+    el.style.height = `${sizeOnScreen}px`;
+    el.style.transform = `translate(${pos.x - sizeOnScreen / 2}px, ${pos.y - sizeOnScreen / 2}px)`;
+    el.style.borderColor = isEraser
+      ? themeRef.current === "dark"
+        ? "#9ca3af"
+        : "#6b7280"
+      : brushRef.current.color;
+    el.style.background = isEraser
+      ? "transparent"
+      : `${brushRef.current.color}22`;
+    el.style.borderStyle = isEraser ? "dashed" : "solid";
+  };
+
   // --- Render (simplified — delegates to drawStrokes) ---
   const render = useCallback(() => {
     const canvas = canvasRef.current;
@@ -133,6 +170,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       viewRef.current = clamped;
       setScaleState(clamped.scale);
       render();
+      updateCursor(); // ← refresh ring size/position after zoom
     },
     [clampView, render],
   );
@@ -463,6 +501,10 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    updateCursor();
+  }, [brush, theme]);
+
   const screenToWorld = useCallback((sx: number, sy: number): Point => {
     const { scale, offsetX, offsetY } = viewRef.current;
     return { x: (sx - offsetX) / scale, y: (sy - offsetY) / scale };
@@ -521,9 +563,12 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (!pointersRef.current.has(e.pointerId)) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const screenPoint = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+      updateCursor(screenPoint.x, screenPoint.y);
+
+      if (!pointersRef.current.has(e.pointerId)) return;
       pointersRef.current.set(e.pointerId, screenPoint);
 
       // Pinch zoom + pan.
@@ -654,6 +699,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
   return {
     canvasRef,
+    cursorRef,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
@@ -666,5 +712,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     resetZoom,
     fitToDrawing,
     recenterOnDrawing,
+    hideCursor,
+    updateCursor,
   };
 }

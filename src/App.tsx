@@ -26,18 +26,20 @@ export default function App() {
     }
   };
   const handleToolChange = (t: Tool) => {
-  setTool(t);
-  // Give the eraser a usable default size.
-  if (t === 'eraser' && brush.width < 8) {
-    setBrush({ ...brush, width: 16 });
-  }
-};
+    setTool(t);
+    // Give the eraser a usable default size.
+    if (t === 'eraser' && brush.width < 8) {
+      setBrush({ ...brush, width: 16 });
+    }
+  };
 
   const {
     canvasRef,
+    cursorRef,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    hideCursor,
     clear,
     undo,
     redo,
@@ -53,9 +55,11 @@ export default function App() {
       <div className="fixed inset-0 overflow-hidden">
         <Canvas
           canvasRef={canvasRef}
+          cursorRef={cursorRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerLeave={hideCursor}
         />
         <Toolbar
           brush={brush}
