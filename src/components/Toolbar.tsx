@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import type { BrushSettings, Tool, Theme } from '../types';
-import { ChevronIcon, DownloadIcon, EraserIcon, FitIcon, PenIcon, RedoIcon, TrashIcon, UndoIcon, ZoomInIcon, ZoomOutIcon } from './icons';
+import type { BrushSettings, Tool, Theme, Bookmark, TraceImage, BrushType } from '../types';
+import { ChevronIcon, CloseIcon, DownloadIcon, EraserIcon, FitIcon, PenIcon, RedoIcon, TrashIcon, UndoIcon, ZoomInIcon, ZoomOutIcon, ImageIcon } from './icons';
 import { useTheme } from '../lib/themeContext';
+import BrushWheel from './BrushWheel';
+import { useRef } from 'react';
+
 
 
 function useTokens() {
@@ -53,6 +56,18 @@ type Props = {
     onZoomOut: () => void;
     onResetZoom: () => void;
     onFit: () => void;
+    bookmarks: Bookmark[];
+    onSaveBookmark: () => void;
+    onJumpToBookmark: (bookmark: Bookmark) => void;
+    onDeleteBookmark: (id: string) => void;
+    trace: TraceImage | null;
+    onTraceChange: (t: TraceImage) => void;
+    onTraceRemove: () => void;
+    hasReference: boolean;
+    onAddReference: () => void;
+    onAddTrace: () => void;
+    brushType: BrushType;
+    onBrushTypeChange: (t: BrushType) => void;
 };
 
 export default function Toolbar(props: Props) {
@@ -63,6 +78,10 @@ export default function Toolbar(props: Props) {
         onBrushChange, onToolChange, onThemeChange,
         onClear, onUndo, onRedo, onExport,
         onZoomIn, onZoomOut, onResetZoom, onFit,
+        bookmarks, onSaveBookmark, onJumpToBookmark, onDeleteBookmark,
+        trace, onTraceChange, onTraceRemove,
+        hasReference, onAddReference, onAddTrace,
+        onBrushTypeChange,      // ← ADD THIS
     } = props;
 
     const btnBase =
@@ -75,13 +94,63 @@ export default function Toolbar(props: Props) {
         { label: 'Extra', width: 28 },
     ];
 
+    const penBtnRef = useRef<HTMLButtonElement>(null);
+    const [wheelOpen, setWheelOpen] = useState(false);
+    const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+
+
+    const toggleWheel = () => {
+        if (wheelOpen) {
+            closeWheel();
+        } else {
+            openWheel();
+        }
+    };
+
+    const hoverTimeoutRef = useRef<number | null>(null);
+
+    const openWheel = () => {
+        if (hoverTimeoutRef.current !== null) {
+            clearTimeout(hoverTimeoutRef.current);
+            hoverTimeoutRef.current = null;
+        }
+        if (penBtnRef.current) setAnchorRect(penBtnRef.current.getBoundingClientRect());
+        setWheelOpen(true);
+    };
+
+    const closeWheel = () => {
+        if (hoverTimeoutRef.current !== null) clearTimeout(hoverTimeoutRef.current);
+        hoverTimeoutRef.current = null;
+        setWheelOpen(false);
+    };
+
+    const scheduleClose = () => {
+        if (hoverTimeoutRef.current !== null) clearTimeout(hoverTimeoutRef.current);
+        hoverTimeoutRef.current = window.setTimeout(() => {
+            setWheelOpen(false);
+            hoverTimeoutRef.current = null;
+        }, 400);
+    };
+
+
     return (
         <>
             {/* ---- RAIL (independent, always centered) ---- */}
             <div className="fixed left-4 top-1/2 z-10 -translate-y-1/2">
                 <div className={`flex flex-col items-center gap-1 rounded-2xl border p-2 shadow-sm ${t.railBg}`}>
                     <button
-                        onClick={() => onToolChange('pen')}
+                        ref={penBtnRef}
+                        onClick={() => {
+                            if (tool !== 'pen') onToolChange('pen');
+                            toggleWheel();
+                        }}
+                        onMouseLeave={scheduleClose}
+                        onMouseEnter={() => {
+                            if (!wheelOpen) {
+                                if (penBtnRef.current) setAnchorRect(penBtnRef.current.getBoundingClientRect());
+                                setWheelOpen(true);
+                            }
+                        }}
                         className={`${btnBase} ${tool === 'pen' ? t.btnActive : t.btnIdle}`}
                         title="Pen"
                     >
@@ -121,6 +190,18 @@ export default function Toolbar(props: Props) {
                     </button>
                 </div>
             </div>
+            <BrushWheel
+                open={wheelOpen}
+                current={brush.brushType}
+                anchorRect={anchorRect}
+                onHoverEnter={openWheel}
+                onHoverLeave={scheduleClose}
+                onSelect={(type) => {
+                    onBrushTypeChange(type);
+                    closeWheel();
+                }}
+                onClose={closeWheel}
+            />
 
             {/* ---- EXPANDED PANEL ---- */}
             <div
@@ -235,6 +316,46 @@ export default function Toolbar(props: Props) {
                     </div>
                 </Section>
 
+                <Section label="Brush Type">
+                    <div className="grid grid-cols-5 gap-1">
+                        {(['pen', 'pencil', 'marker', 'highlighter', 'calligraphy'] as const).map((b) => (
+                            <button
+                                key={b}
+                                onClick={() => onBrushTypeChange(b)}
+                                className={`flex h-8 items-center justify-center rounded-lg text-[10px] font-medium capitalize ${brush.brushType === b ? t.btnActive : t.panelBtnIdle
+                                    }`}
+                            >
+                                {b.slice(0, 3)}
+                            </button>
+                        ))}
+                    </div>
+                </Section>
+
+                {trace && (
+                    <Section label="Trace">
+                        <div className="mb-2 flex items-center gap-2">
+                            <span className={`text-xs ${t.textMuted}`}>Opacity</span>
+                            <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>
+                                {Math.round(trace.opacity * 100)}%
+                            </span>
+                        </div>
+                        <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={Math.round(trace.opacity * 100)}
+                            onChange={(e) => onTraceChange({ ...trace, opacity: Number(e.target.value) / 100 })}
+                            className={`w-full ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
+                        />
+                        <button
+                            onClick={onTraceRemove}
+                            className="mt-2 w-full rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                        >
+                            Remove trace
+                        </button>
+                    </Section>
+                )}
+
                 <Section label="History">
                     <div className="grid grid-cols-2 gap-1">
                         <PanelButton onClick={onUndo} title="Undo (Ctrl Z)">
@@ -267,6 +388,51 @@ export default function Toolbar(props: Props) {
                     </div>
                 </Section>
 
+                <Section label="Views">
+                    <button
+                        onClick={onSaveBookmark}
+                        className={`mb-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${t.dark ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700' : 'bg-stone-200 text-stone-800 hover:bg-stone-300'
+                            }`}
+                        title="Save current view (Ctrl+Shift+S)"
+                    >
+                        + Save current view
+                    </button>
+
+                    {bookmarks.length === 0 ? (
+                        <div className={`text-xs italic ${t.textFaint}`}>
+                            No saved views
+                        </div>
+                    ) : (
+                        <ul className="space-y-0.5">
+                            {bookmarks.map((b, i) => (
+                                <li key={b.id} className="group flex items-center">
+                                    <button
+                                        onClick={() => onJumpToBookmark(b)}
+                                        className={`flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors ${t.dark
+                                            ? 'text-neutral-300 hover:bg-neutral-800'
+                                            : 'text-stone-700 hover:bg-stone-200'
+                                            }`}
+                                        title={`Jump to "${b.name}" (Ctrl+Shift+${i + 1})`}
+                                    >
+                                        <span className={t.textFaint}>{i + 1}.</span> {b.name}
+                                    </button>
+                                    <button
+                                        onClick={() => onDeleteBookmark(b.id)}
+                                        className={`rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 ${t.dark
+                                            ? 'text-neutral-500 hover:bg-neutral-800 hover:text-red-400'
+                                            : 'text-stone-400 hover:bg-stone-200 hover:text-red-600'
+                                            }`}
+                                        title="Delete bookmark"
+                                        aria-label={`Delete bookmark ${b.name}`}
+                                    >
+                                        <CloseIcon size={12} />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Section>
+
                 <Section label="File">
                     <div className="grid grid-cols-2 gap-1">
                         <PanelButton onClick={onExport} title="Export PNG">
@@ -276,6 +442,16 @@ export default function Toolbar(props: Props) {
                             <TrashIcon /> <span>Clear</span>
                         </PanelButton>
                     </div>
+
+                    <div className="mt-2 grid grid-cols-2 gap-1">
+                        <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
+                            <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
+                        </PanelButton>
+                        <PanelButton onClick={onAddTrace} title="Add trace image">
+                            <ImageIcon /> <span>Trace</span>
+                        </PanelButton>
+                    </div>
+
                 </Section>
 
                 <Section label="Appearance" last>

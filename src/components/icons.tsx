@@ -101,3 +101,39 @@ export const CloseIcon = (props: IconProps) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </Base>
 );
+
+export const ImageIcon = (props: IconProps) => (
+  <Base {...props}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <circle cx="9" cy="9" r="1.5" />
+    <path d="m21 15-5-5L5 21" />
+  </Base>
+);
+
+export const PencilIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M16.5 3.5 20.5 7.5 8 20H4v-4z" />
+    <path d="m14.5 5.5 4 4" />
+  </Base>
+);
+
+export const MarkerIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M9 15h6l-2 6H11z" />
+    <path d="M8 15V7a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8" />
+  </Base>
+);
+
+export const HighlighterIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M5 20h8" />
+    <path d="M8 16h9l-2-10H6z" />
+  </Base>
+);
+
+export const CalligraphyIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M4 20c4-1 8-5 12-12" />
+    <path d="M14 5h6v6" />
+  </Base>
+);

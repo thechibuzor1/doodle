@@ -143,7 +143,7 @@ export default function Minimap({
             ctx.strokeRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
 
             // The rect itself
-            ctx.strokeStyle = dark ? '#e5e5e5' : '#1c1917';
+            ctx.strokeStyle = dark ? '#7dd3c0' : '#0f766e'; // light teal / teal-700
             ctx.lineWidth = 1.5;
             ctx.strokeRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
         }

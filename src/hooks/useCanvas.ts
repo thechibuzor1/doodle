@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BrushSettings, Point, Stroke, View, Tool, Theme } from "../types";
+import type {
+  BrushSettings,
+  Point,
+  Stroke,
+  View,
+  Tool,
+  Theme,
+  TraceImage,
+} from "../types";
 import { drawStrokes } from "../lib/draw";
 import { loadStrokes, saveStrokes } from "../lib/storage";
 import { OneEuroPointFilter } from "../lib/smoothing";
 import { pressureToWidth } from "../lib/pressure";
+import { getImage } from "../lib/images";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 16;
@@ -22,7 +31,15 @@ type DragPanState = {
   offsetY: number;
 };
 
-export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
+export function useCanvas(
+  brush: BrushSettings,
+  tool: Tool,
+  theme: Theme,
+  trace?: TraceImage | null,
+) {
+  const traceImgRef = useRef<HTMLImageElement | null>(null);
+  const traceStateRef = useRef<TraceImage | null>(trace ?? null);
+
   const filterRef = useRef(new OneEuroPointFilter(1.0, 0.007));
 
   const [scale, setScaleState] = useState(1);
@@ -68,7 +85,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     if (cursorRef.current) cursorRef.current.style.opacity = "0";
   };
 
-  const updateCursor = (screenX?: number, screenY?: number) => {
+  const updateCursor = useCallback((screenX?: number, screenY?: number) => {
     if (screenX !== undefined && screenY !== undefined) {
       lastScreenPosRef.current = { x: screenX, y: screenY };
     }
@@ -96,7 +113,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       ? "transparent"
       : `${brushRef.current.color}22`;
     el.style.borderStyle = isEraser ? "dashed" : "solid";
-  };
+  }, []);
 
   // --- Render (simplified — delegates to drawStrokes) ---
   const render = useCallback(() => {
@@ -113,6 +130,16 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       background: bgRef.current,
       grid: true,
       gridColor: themeRef.current === "dark" ? "#3a3a3a" : "#d1d5db",
+      traceImage: traceImgRef.current,
+      traceRect: traceStateRef.current
+        ? {
+            worldX: traceStateRef.current.worldX,
+            worldY: traceStateRef.current.worldY,
+            worldW: traceStateRef.current.worldW,
+            worldH: traceStateRef.current.worldH,
+          }
+        : undefined,
+      traceOpacity: traceStateRef.current?.opacity ?? 0.5,
     });
   }, []);
 
@@ -173,6 +200,43 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     return { scale, offsetX: newOffsetX, offsetY: newOffsetY };
   }, []);
 
+  // Load image when id changes
+  useEffect(() => {
+    if (!trace) {
+      traceImgRef.current = null;
+      traceStateRef.current = null;
+      render();
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const blob = await getImage(trace.id);
+      if (!blob || cancelled) return;
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        traceImgRef.current = img;
+        URL.revokeObjectURL(url);
+        render();
+      };
+      img.src = url;
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trace?.id, render]);
+
+  // Update position/size/opacity on every trace change
+  useEffect(() => {
+    traceStateRef.current = trace ?? null;
+    render();
+  }, [trace, render]);
+
   const setView = useCallback(
     (next: View) => {
       const clamped = clampView(next);
@@ -180,9 +244,9 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
       setScaleState(clamped.scale);
       render();
       updateCursor?.();
-      bumpVersion();  
+      bumpVersion();
     },
-    [clampView, render, bumpVersion],
+    [clampView, render, updateCursor, bumpVersion],
   );
 
   const jumpTo = useCallback(
@@ -480,6 +544,17 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     });
   }, [setView]);
 
+  const applyView = useCallback(
+    (next: View) => {
+      viewRef.current = next;
+      setScaleState(next.scale);
+      render();
+      updateCursor();
+      bumpVersion();
+    },
+    [render, updateCursor, bumpVersion],
+  );
+
   // --- Space-to-pan on desktop ---
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -534,7 +609,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
   useEffect(() => {
     updateCursor();
-  }, [brush, theme]);
+  }, [brush, theme, updateCursor]);
 
   const screenToWorld = useCallback((sx: number, sy: number): Point => {
     const { scale, offsetX, offsetY } = viewRef.current;
@@ -589,7 +664,8 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
 
       if (pointersRef.current.size === 1) {
         const world = screenToWorld(screenPoint.x, screenPoint.y);
-        const { color, width, pressureMode, pressureMin } = brushRef.current;
+        const { color, width, pressureMode, pressureMin, brushType } =
+          brushRef.current;
         const isEraser = toolRef.current === "eraser";
 
         filterRef.current.reset();
@@ -605,6 +681,8 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
           width,
           eraser: isEraser,
           pressures: usePressure ? [initialPressure] : undefined,
+          brushType: isEraser ? "pen" : brushType,
+          opacity: 1,
         };
         render();
       }
@@ -690,7 +768,7 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
         if (added) render();
       }
     },
-    [render, screenToWorld, setView],
+    [render, screenToWorld, setView, updateCursor],
   );
 
   const handlePointerUp = useCallback(
@@ -771,6 +849,10 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     render();
   }, [persist, render, bumpVersion]);
 
+  const getCurrentView = useCallback((): View => {
+    return { ...viewRef.current };
+  }, []);
+
   return {
     canvasRef,
     cursorRef,
@@ -794,5 +876,10 @@ export function useCanvas(brush: BrushSettings, tool: Tool, theme: Theme) {
     setView,
     bgRef,
     jumpTo,
+    getCurrentView,
+    jumpToView: (view: View) => {
+      setView(view);
+    },
+    applyView,
   };
 }
