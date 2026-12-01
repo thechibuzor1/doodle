@@ -13,6 +13,7 @@ import { loadStrokes, saveStrokes } from "../lib/storage";
 import { OneEuroPointFilter } from "../lib/smoothing";
 import { pressureToWidth } from "../lib/pressure";
 import { getImage } from "../lib/images";
+import { uiState } from "../lib/uiState";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 16;
@@ -619,6 +620,9 @@ export function useCanvas(
   // --- Pointer handlers ---
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
+      // Ignore drawing when a UI overlay (brush wheel or toolbar panel) is open.
+        if (uiState.wheelOpen || uiState.panelOpen) return;
+
       const rect = e.currentTarget.getBoundingClientRect();
       const screenPoint = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       pointersRef.current.set(e.pointerId, screenPoint);
