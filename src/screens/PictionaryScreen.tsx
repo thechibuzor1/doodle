@@ -23,9 +23,31 @@ const DEFAULT_BRUSH: BrushSettings = {
     brushType: 'pen',
 };
 
+const DIFFICULTY_STYLES: Record<Difficulty, string> = {
+    easy: 'bg-emerald-300 text-stone-950',
+    medium: 'bg-amber-300 text-stone-950',
+    hard: 'bg-rose-300 text-stone-950',
+};
+
 export default function PictionaryScreen({ onExit }: Props) {
     const theme = useTheme();
     const dark = theme === 'dark';
+
+    const inkBorder = dark ? 'border-neutral-700' : 'border-stone-900';
+    const hardShadow = dark
+        ? 'shadow-[5px_5px_0px_#000000]'
+        : 'shadow-[5px_5px_0px_#1c1917]';
+    const hardShadowSm = dark
+        ? 'shadow-[3px_3px_0px_#000000]'
+        : 'shadow-[3px_3px_0px_#1c1917]';
+
+    const dotGridStyle = {
+        backgroundColor: dark ? '#0a0a0a' : '#FFFDF7',
+        backgroundImage: dark
+            ? 'radial-gradient(#262626 1.25px, transparent 1.25px)'
+            : 'radial-gradient(#d6d3d1 1.35px, transparent 1.35px)',
+        backgroundSize: '22px 22px',
+    };
 
     // --- Game session ---
     const {
@@ -76,13 +98,10 @@ export default function PictionaryScreen({ onExit }: Props) {
     const handleZoomIn = useCallback(() => zoomBy(1.25), [zoomBy]);
     const handleZoomOut = useCallback(() => zoomBy(0.8), [zoomBy]);
 
-
-
     // Clear the canvas when a new round begins (reveal or drawing phase change).
     useEffect(() => {
         if (!session) return;
         if (session.phase === 'reveal' || session.phase === 'drawing') {
-            // Only clear when we entered a new round.
             clear();
             resetZoom();
         }
@@ -116,79 +135,123 @@ export default function PictionaryScreen({ onExit }: Props) {
     if (!session) {
         return (
             <div
-                className={`flex min-h-screen flex-col items-center justify-center px-6 ${dark ? 'bg-neutral-950 text-neutral-100' : 'bg-stone-50 text-stone-900'
-                    }`}
+                style={dotGridStyle}
+                className={`flex min-h-screen flex-col items-center justify-center px-6 py-12 selection:bg-amber-300 selection:text-stone-950 ${
+                    dark ? 'text-neutral-100' : 'text-stone-900'
+                }`}
             >
                 <div className="w-full max-w-md">
                     <button
                         onClick={onExit}
-                        className={`mb-6 text-sm ${dark ? 'text-neutral-400 hover:text-neutral-200' : 'text-stone-500 hover:text-stone-800'}`}
+                        className={`mb-5 inline-flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                            dark
+                                ? 'bg-neutral-900 text-neutral-200 hover:bg-neutral-800'
+                                : 'bg-white text-stone-900 hover:bg-amber-100'
+                        }`}
                     >
-                        ← Back
+                        ← Home
                     </button>
-                    <h1 className="mb-6 text-3xl font-black">Pictionary</h1>
 
-                    <label className="mb-4 block">
-                        <span className="mb-1 block text-xs font-medium uppercase tracking-wider opacity-60">
-                            Players (comma-separated)
-                        </span>
-                        <input
-                            value={namesInput}
-                            onChange={(e) => setNamesInput(e.target.value)}
-                            className={`w-full rounded-lg border px-3 py-2 text-sm ${dark
-                                ? 'border-neutral-800 bg-neutral-900 text-neutral-100'
-                                : 'border-stone-200 bg-white text-stone-900'
-                                }`}
-                        />
-                    </label>
-
-                    <label className="mb-4 block">
-                        <span className="mb-1 block text-xs font-medium uppercase tracking-wider opacity-60">
-                            Rounds ({rounds})
-                        </span>
-                        <input
-                            type="range"
-                            min={1}
-                            max={12}
-                            value={rounds}
-                            onChange={(e) => setRounds(Number(e.target.value))}
-                            className={`w-full ${dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
-                        />
-                    </label>
-
-                    <label className="mb-6 block">
-                        <span className="mb-1 block text-xs font-medium uppercase tracking-wider opacity-60">
-                            Difficulty
-                        </span>
-                        <div className="grid grid-cols-3 gap-1">
-                            {(['easy', 'medium', 'hard'] as const).map((d) => (
-                                <button
-                                    key={d}
-                                    onClick={() => setDifficulty(d)}
-                                    className={`rounded-lg py-2 text-xs font-medium capitalize transition-colors ${difficulty === d
-                                        ? dark
-                                            ? 'bg-neutral-100 text-neutral-900'
-                                            : 'bg-stone-900 text-white'
-                                        : dark
-                                            ? 'bg-neutral-900 text-neutral-400 hover:bg-neutral-800'
-                                            : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                                        }`}
-                                >
-                                    {d}
-                                </button>
-                            ))}
+                    <div
+                        className={`rounded-3xl border-2 p-6 sm:p-7 ${inkBorder} ${hardShadow} ${
+                            dark ? 'bg-neutral-900' : 'bg-white'
+                        }`}
+                    >
+                        <div className="mb-6 flex items-center justify-between gap-2">
+                            <h1 className="text-3xl font-black tracking-tight">Pictionary</h1>
+                            <span
+                                className={`rounded-full border-2 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider ${inkBorder} bg-amber-300 text-stone-950`}
+                            >
+                                Party Mode
+                            </span>
                         </div>
-                    </label>
 
-                    <button
-                        onClick={handleStart}
-                        className={`w-full rounded-lg py-3 text-sm font-bold transition-colors ${dark
-                            ? 'bg-neutral-100 text-neutral-900 hover:bg-white'
-                            : 'bg-stone-900 text-white hover:bg-stone-800'
+                        <label className="mb-5 block">
+                            <span
+                                className={`mb-1.5 block text-xs font-extrabold uppercase tracking-wider ${
+                                    dark ? 'text-neutral-400' : 'text-stone-600'
+                                }`}
+                            >
+                                Players (comma-separated)
+                            </span>
+                            <input
+                                value={namesInput}
+                                onChange={(e) => setNamesInput(e.target.value)}
+                                className={`w-full rounded-xl border-2 px-3.5 py-2.5 text-sm font-semibold outline-none transition-colors focus:border-amber-400 ${inkBorder} ${
+                                    dark
+                                        ? 'bg-neutral-950 text-neutral-100'
+                                        : 'bg-[#FFFDF7] text-stone-900'
+                                }`}
+                            />
+                        </label>
+
+                        <label className="mb-5 block">
+                            <div className="mb-1.5 flex items-center justify-between">
+                                <span
+                                    className={`text-xs font-extrabold uppercase tracking-wider ${
+                                        dark ? 'text-neutral-400' : 'text-stone-600'
+                                    }`}
+                                >
+                                    Rounds
+                                </span>
+                                <span className="rounded-lg border-2 border-stone-900 bg-sky-300 px-2 py-0.5 text-xs font-black tabular-nums text-stone-950">
+                                    {rounds}
+                                </span>
+                            </div>
+                            <input
+                                type="range"
+                                min={1}
+                                max={12}
+                                value={rounds}
+                                onChange={(e) => setRounds(Number(e.target.value))}
+                                className={`w-full cursor-pointer ${
+                                    dark ? 'accent-amber-400' : 'accent-stone-900'
+                                }`}
+                            />
+                        </label>
+
+                        <div className="mb-7">
+                            <span
+                                className={`mb-2 block text-xs font-extrabold uppercase tracking-wider ${
+                                    dark ? 'text-neutral-400' : 'text-stone-600'
+                                }`}
+                            >
+                                Difficulty
+                            </span>
+                            <div className="grid grid-cols-3 gap-2">
+                                {(['easy', 'medium', 'hard'] as const).map((d) => {
+                                    const active = difficulty === d;
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={d}
+                                            onClick={() => setDifficulty(d)}
+                                            className={`rounded-xl border-2 py-2 text-xs font-black uppercase tracking-wider transition-all ${inkBorder} ${
+                                                active
+                                                    ? `${DIFFICULTY_STYLES[d]} ${hardShadowSm} -translate-y-0.5`
+                                                    : dark
+                                                        ? 'bg-neutral-950 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200'
+                                                        : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                                            }`}
+                                        >
+                                            {d}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={handleStart}
+                            className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                                dark
+                                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
                             }`}
-                    >
-                        Start game
-                    </button>
+                        >
+                            Start Game →
+                        </button>
+                    </div>
                 </div>
             </div>
         );
@@ -199,39 +262,53 @@ export default function PictionaryScreen({ onExit }: Props) {
         const drawer = session.players[session.drawerIndex];
         return (
             <div
-                className={`flex min-h-screen flex-col items-center justify-center px-6 ${dark ? 'bg-neutral-950 text-neutral-100' : 'bg-stone-50 text-stone-900'
-                    }`}
+                style={dotGridStyle}
+                className={`flex min-h-screen flex-col items-center justify-center px-6 py-12 selection:bg-amber-300 selection:text-stone-950 ${
+                    dark ? 'text-neutral-100' : 'text-stone-900'
+                }`}
             >
                 <div className="w-full max-w-md text-center">
-                    <p className="mb-2 text-sm uppercase tracking-wider opacity-60">
+                    <span
+                        className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} bg-sky-300 text-stone-950`}
+                    >
                         Round {session.roundIndex + 1} of {session.totalRounds}
-                    </p>
-                    <h2 className="mb-8 text-3xl font-black">
+                    </span>
+                    <h2 className="mb-6 text-3xl font-black tracking-tight">
                         {drawer.name}, your word is
                     </h2>
 
                     <div
-                        className={`mb-8 rounded-2xl border-2 p-8 ${dark ? 'border-neutral-800 bg-neutral-900' : 'border-stone-200 bg-white'
-                            }`}
+                        className={`mb-6 rounded-3xl border-2 p-8 -rotate-1 ${inkBorder} ${hardShadow} ${
+                            dark ? 'bg-neutral-900' : 'bg-white'
+                        }`}
                     >
-                        <p className="mb-2 text-xs uppercase tracking-wider opacity-60">
-                            Only you should look
+                        <p
+                            className={`mb-2 inline-block rounded-full border-2 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${inkBorder} bg-rose-300 text-stone-950`}
+                        >
+                            Eyes on screen — only you!
                         </p>
-                        <p className="text-4xl font-black uppercase">{session.currentWord}</p>
+                        <p className="mt-3 text-4xl font-black uppercase tracking-wide text-amber-500">
+                            {session.currentWord}
+                        </p>
                     </div>
 
-                    <p className="mb-6 text-sm opacity-60">
+                    <p
+                        className={`mb-6 text-sm font-semibold ${
+                            dark ? 'text-neutral-300' : 'text-stone-600'
+                        }`}
+                    >
                         Everyone else: look away! Pass the device to {drawer.name} only.
                     </p>
 
                     <button
                         onClick={beginDrawing}
-                        className={`w-full rounded-lg py-3 text-sm font-bold ${dark
-                            ? 'bg-neutral-100 text-neutral-900 hover:bg-white'
-                            : 'bg-stone-900 text-white hover:bg-stone-800'
-                            }`}
+                        className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                            dark
+                                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                        }`}
                     >
-                        Got it — start drawing
+                        Got It — Start Drawing ✏️
                     </button>
                 </div>
             </div>
@@ -299,46 +376,51 @@ export default function PictionaryScreen({ onExit }: Props) {
 
             {/* Top bar: round / drawer / timer / action buttons */}
             <div
-                className={`fixed left-1/2 top-4 z-10 -translate-x-1/2 rounded-xl border px-4 py-2 shadow-sm ${dark
-                    ? 'border-neutral-800 bg-neutral-900/95 text-neutral-100'
-                    : 'border-stone-200 bg-white/95 text-stone-900'
-                    }`}
+                className={`fixed left-1/2 top-4 z-10 -translate-x-1/2 rounded-2xl border-2 px-4 py-2 ${inkBorder} ${hardShadowSm} ${
+                    dark
+                        ? 'bg-neutral-900/95 text-neutral-100'
+                        : 'bg-[#FFFDF7]/95 text-stone-900'
+                }`}
             >
                 <div className="flex items-center gap-4">
                     <div className="text-xs">
-                        <div className="opacity-60">
+                        <div className="font-bold uppercase tracking-wider opacity-65">
                             Round {session.roundIndex + 1} / {session.totalRounds}
                         </div>
-                        <div className="font-bold">{drawer.name} is drawing</div>
+                        <div className="text-sm font-black">{drawer.name} is drawing</div>
                     </div>
 
                     {secondsLeft !== null && (
                         <>
-                            <div className="h-6 w-px bg-current opacity-20" />
+                            <div className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'}`} />
                             <div
-                                className={`text-lg font-black tabular-nums ${secondsLeft <= 10 ? 'text-red-500' : ''
-                                    }`}
+                                className={`rounded-xl border-2 px-2.5 py-1 text-base font-black tabular-nums ${inkBorder} ${
+                                    secondsLeft <= 10
+                                        ? 'bg-rose-400 text-stone-950 animate-pulse'
+                                        : 'bg-amber-300 text-stone-950'
+                                }`}
                             >
                                 {secondsLeft}s
                             </div>
                         </>
                     )}
-                    
+
                     {session.phase === 'drawing' && (
                         <>
-                            <div className="h-6 w-px bg-current opacity-20" />
+                            <div className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'}`} />
                             <button
                                 onClick={() => endRound('guessed')}
-                                className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-500"
+                                className={`rounded-xl border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider bg-emerald-400 text-stone-950 transition-all hover:bg-emerald-300 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm}`}
                             >
                                 Guessed!
                             </button>
                             <button
                                 onClick={() => endRound('skipped')}
-                                className={`rounded-md px-3 py-1.5 text-xs font-medium ${dark
-                                    ? 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-                                    : 'bg-stone-200 text-stone-700 hover:bg-stone-300'
-                                    }`}
+                                className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                                    dark
+                                        ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                                        : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+                                }`}
                             >
                                 Skip
                             </button>
@@ -349,44 +431,68 @@ export default function PictionaryScreen({ onExit }: Props) {
 
             {/* Result overlay */}
             {session.phase === 'result' && (
-                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
                     <div
-                        className={`w-full max-w-md rounded-2xl border p-8 text-center ${dark
-                            ? 'border-neutral-800 bg-neutral-900 text-neutral-100'
-                            : 'border-stone-200 bg-white text-stone-900'
-                            }`}
+                        className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${
+                            dark ? 'bg-neutral-900 text-neutral-100' : 'bg-[#FFFDF7] text-stone-900'
+                        }`}
                     >
-                        <h3 className="mb-2 text-2xl font-black">
+                        <span
+                            className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${
+                                session.roundOutcome === 'guessed'
+                                    ? 'bg-emerald-300 text-stone-950'
+                                    : session.roundOutcome === 'skipped'
+                                        ? 'bg-amber-300 text-stone-950'
+                                        : 'bg-sky-300 text-stone-950'
+                            }`}
+                        >
                             {session.roundOutcome === 'guessed'
-                                ? 'Guessed! 🎉'
+                                ? 'Nailed It! 🎉'
                                 : session.roundOutcome === 'skipped'
                                     ? 'Skipped'
-                                    : 'Revealed'}
+                                    : 'Time Up'}
+                        </span>
+                        <h3 className="text-2xl font-black tracking-tight">
+                            {session.roundOutcome === 'guessed'
+                                ? 'Guessed!'
+                                : session.roundOutcome === 'skipped'
+                                    ? 'Round Skipped'
+                                    : 'Word Revealed'}
                         </h3>
-                        <p className="mb-1 text-sm opacity-60">The word was</p>
-                        <p className="mb-6 text-xl font-bold uppercase">
+                        <p className="mt-2 text-xs font-extrabold uppercase tracking-wider opacity-60">
+                            The word was
+                        </p>
+                        <p className="mb-6 mt-1 text-2xl font-black uppercase tracking-wide text-amber-500">
                             {session.currentWord}
                         </p>
 
-                        <div className="mb-6 space-y-1 text-left text-sm">
+                        <div className="mb-6 space-y-2 text-left text-sm">
                             {session.players.map((p) => (
-                                <div key={p.id} className="flex justify-between">
-                                    <span>{p.name}</span>
-                                    <span className="font-bold tabular-nums">{p.score}</span>
+                                <div
+                                    key={p.id}
+                                    className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${
+                                        dark ? 'bg-neutral-950' : 'bg-white'
+                                    }`}
+                                >
+                                    <span className="font-bold">{p.name}</span>
+                                    <span className="rounded-lg border-2 border-stone-900 bg-sky-300 px-2.5 py-0.5 text-xs font-black tabular-nums text-stone-950">
+                                        {p.score}
+                                    </span>
                                 </div>
                             ))}
                         </div>
 
                         <button
                             onClick={nextRound}
-                            className={`w-full rounded-lg py-3 text-sm font-bold ${dark
-                                ? 'bg-neutral-100 text-neutral-900 hover:bg-white'
-                                : 'bg-stone-900 text-white hover:bg-stone-800'
-                                }`}
+                            className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                                dark
+                                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                            }`}
                         >
                             {session.roundIndex + 1 >= session.totalRounds
-                                ? 'See final scores'
-                                : 'Next round'}
+                                ? 'See Final Scores →'
+                                : 'Next Round →'}
                         </button>
                     </div>
                 </div>
@@ -394,42 +500,64 @@ export default function PictionaryScreen({ onExit }: Props) {
 
             {/* Game over overlay */}
             {session.phase === 'over' && (
-                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
                     <div
-                        className={`w-full max-w-md rounded-2xl border p-8 text-center ${dark
-                            ? 'border-neutral-800 bg-neutral-900 text-neutral-100'
-                            : 'border-stone-200 bg-white text-stone-900'
-                            }`}
+                        className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${
+                            dark ? 'bg-neutral-900 text-neutral-100' : 'bg-[#FFFDF7] text-stone-900'
+                        }`}
                     >
-                        <h3 className="mb-6 text-2xl font-black">Final scores</h3>
-                        <div className="mb-6 space-y-1 text-left text-sm">
+                        <span
+                            className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} bg-amber-300 text-stone-950`}
+                        >
+                            🏆 Game Over
+                        </span>
+                        <h3 className="mb-6 text-3xl font-black tracking-tight">Final Scores</h3>
+                        <div className="mb-6 space-y-2 text-left text-sm">
                             {[...session.players]
                                 .sort((a, b) => b.score - a.score)
-                                .map((p) => (
-                                    <div key={p.id} className="flex justify-between">
-                                        <span>{p.name}</span>
-                                        <span className="font-bold tabular-nums">{p.score}</span>
+                                .map((p, idx) => (
+                                    <div
+                                        key={p.id}
+                                        className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${
+                                            idx === 0
+                                                ? dark
+                                                    ? 'bg-amber-400/15'
+                                                    : 'bg-amber-200/70'
+                                                : dark
+                                                    ? 'bg-neutral-950'
+                                                    : 'bg-white'
+                                        }`}
+                                    >
+                                        <span className="font-bold">
+                                            <span className="mr-2 font-black opacity-60">#{idx + 1}</span>
+                                            {p.name}
+                                        </span>
+                                        <span className="rounded-lg border-2 border-stone-900 bg-emerald-300 px-2.5 py-0.5 text-xs font-black tabular-nums text-stone-950">
+                                            {p.score}
+                                        </span>
                                     </div>
                                 ))}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-3">
                             <button
                                 onClick={() => {
                                     resetGame();
                                 }}
-                                className={`flex-1 rounded-lg py-3 text-sm font-bold ${dark
-                                    ? 'bg-neutral-100 text-neutral-900 hover:bg-white'
-                                    : 'bg-stone-900 text-white hover:bg-stone-800'
-                                    }`}
+                                className={`flex-1 rounded-2xl border-2 py-3 text-xs font-black uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                                    dark
+                                        ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                        : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                }`}
                             >
-                                New game
+                                New Game
                             </button>
                             <button
                                 onClick={onExit}
-                                className={`flex-1 rounded-lg py-3 text-sm font-medium ${dark
-                                    ? 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-                                    : 'bg-stone-200 text-stone-700 hover:bg-stone-300'
-                                    }`}
+                                className={`flex-1 rounded-2xl border-2 py-3 text-xs font-extrabold uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                                    dark
+                                        ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                                        : 'bg-white text-stone-900 hover:bg-stone-100'
+                                }`}
                             >
                                 Home
                             </button>

@@ -1,43 +1,56 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BrushSettings, Tool, Theme, Bookmark, TraceImage, BrushType } from '../types';
 import { ChevronIcon, CloseIcon, DownloadIcon, EraserIcon, FitIcon, PenIcon, RedoIcon, TrashIcon, UndoIcon, ZoomInIcon, ZoomOutIcon, ImageIcon, PencilIcon, MarkerIcon, HighlighterIcon, CalligraphyIcon } from './icons';
 import { useTheme } from '../lib/themeContext';
 import BrushWheel from './BrushWheel';
-import { useRef } from 'react';
 import { uiState } from '../lib/uiState';
-
-
 
 function useTokens() {
     const theme = useTheme();
     const dark = theme === 'dark';
 
+    const inkBorder = dark ? 'border-neutral-700' : 'border-stone-900';
+    const hardShadow = dark
+        ? 'shadow-[4px_4px_0px_#000000]'
+        : 'shadow-[4px_4px_0px_#1c1917]';
+    const hardShadowSm = dark
+        ? 'shadow-[2px_2px_0px_#000000]'
+        : 'shadow-[2px_2px_0px_#1c1917]';
+
     return {
         theme,
         dark,
+        inkBorder,
+        hardShadow,
+        hardShadowSm,
         // Surfaces
-        railBg: dark ? 'bg-neutral-900 border-neutral-800' : 'bg-stone-50 border-stone-200',
-        panelBg: dark ? 'bg-neutral-900 border-neutral-800' : 'bg-stone-50 border-stone-200',
-        divider: dark ? 'bg-neutral-800' : 'bg-stone-200',
+        railBg: dark
+            ? 'bg-neutral-900 border-neutral-700 text-neutral-200'
+            : 'bg-[#FFFDF7] border-stone-900 text-stone-900',
+        panelBg: dark
+            ? 'bg-neutral-900 border-neutral-700 text-neutral-100'
+            : 'bg-[#FFFDF7] border-stone-900 text-stone-900',
+
+        btnIdle: dark
+            ? 'text-neutral-200 hover:bg-neutral-800 hover:text-amber-300'
+            : 'text-stone-900 hover:bg-amber-100 hover:text-stone-950',
+        btnActive: dark
+            ? `bg-amber-400 text-stone-950 border-2 border-neutral-700 ${hardShadowSm}`
+            : `bg-amber-300 text-stone-950 border-2 border-stone-900 ${hardShadowSm}`,
+        divider: dark ? 'bg-neutral-700' : 'bg-stone-900/20',
 
         // Text
         textPrimary: dark ? 'text-neutral-100' : 'text-stone-900',
-        textMuted: dark ? 'text-neutral-400' : 'text-stone-500',
-        textFaint: dark ? 'text-neutral-500' : 'text-stone-400',
-
-        // Buttons
-        btnIdle: dark
-            ? 'text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'
-            : 'text-stone-500 hover:bg-stone-200 hover:text-stone-900',
-        btnActive: dark ? 'bg-neutral-800 text-white' : 'bg-stone-900 text-white',
+        textMuted: dark ? 'text-neutral-400' : 'text-stone-600',
+        textFaint: dark ? 'text-neutral-400' : 'text-stone-500',
 
         // Panel buttons
         panelBtnIdle: dark
-            ? 'text-neutral-300 hover:bg-neutral-800'
-            : 'text-stone-700 hover:bg-stone-200',
+            ? 'bg-neutral-950/60 text-neutral-200 border border-neutral-800 hover:border-neutral-600 hover:bg-neutral-800'
+            : 'bg-white text-stone-800 border border-stone-900/25 hover:border-stone-900 hover:bg-amber-100',
         panelBtnDanger: dark
-            ? 'text-red-400 hover:bg-red-500/10'
-            : 'text-red-600 hover:bg-red-50',
+            ? 'bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20'
+            : 'bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100',
     };
 }
 
@@ -101,7 +114,7 @@ export default function Toolbar(props: Props) {
     const ActiveBrushIcon = BRUSH_ICONS[brush.brushType] ?? PenIcon;
 
     const btnBase =
-        'flex h-10 w-10 items-center justify-center rounded-lg transition-colors';
+        'flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-95';
 
     const PRESETS = [
         { label: 'Thin', width: 2 },
@@ -113,7 +126,6 @@ export default function Toolbar(props: Props) {
     const penBtnRef = useRef<HTMLButtonElement>(null);
     const [wheelOpen, setWheelOpen] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-
 
     const hoverTimeoutRef = useRef<number | null>(null);
 
@@ -162,7 +174,7 @@ export default function Toolbar(props: Props) {
         <>
             {/* ---- RAIL (independent, always centered) ---- */}
             <div className="fixed left-4 top-1/2 z-10 -translate-y-1/2">
-                <div className={`flex flex-col items-center gap-1 rounded-2xl border p-2 shadow-sm ${t.railBg}`}>
+                <div className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 p-2 ${t.railBg} ${t.hardShadow}`}>
                     <button
                         ref={penBtnRef}
                         onPointerDown={(e) => {
@@ -187,11 +199,14 @@ export default function Toolbar(props: Props) {
                         <EraserIcon />
                     </button>
 
-                    <div className={`my-1 h-px w-6 ${t.divider}`} />
+                    <div className={`my-0.5 h-0.5 w-6 rounded-full ${t.divider}`} />
 
-                    <label className={`${btnBase} relative cursor-pointer ${t.btnIdle}`} title="Color">
+                    <label
+                        className={`${btnBase} relative cursor-pointer border-2 ${t.inkBorder} ${t.btnIdle}`}
+                        title="Color"
+                    >
                         <span
-                            className="h-5 w-5 rounded-full border border-black/10 shadow-inner"
+                            className="h-5 w-5 rounded-full border-2 border-stone-900/40 shadow-inner"
                             style={{ backgroundColor: brush.color }}
                         />
                         <input
@@ -202,7 +217,7 @@ export default function Toolbar(props: Props) {
                         />
                     </label>
 
-                    <div className={`my-1 h-px w-6 ${t.divider}`} />
+                    <div className={`my-0.5 h-0.5 w-6 rounded-full ${t.divider}`} />
 
                     <button
                         ref={chevronBtnRef}
@@ -228,15 +243,15 @@ export default function Toolbar(props: Props) {
             {/* ---- EXPANDED PANEL ---- */}
             <div
                 ref={panelRef}
-                className={`fixed left-19 top-1/2 z-10 w-110 max-w-[calc(100vw-6rem)] -translate-y-1/2 rounded-2xl border p-4 shadow-sm transition-all duration-200 ease-out ${t.panelBg} ${open ? 'pointer-events-auto translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`}
+                className={`fixed left-20 top-1/2 z-10 w-110 max-w-[calc(100vw-6.5rem)] -translate-y-1/2 rounded-3xl border-2 p-4 transition-all duration-200 ease-out ${t.panelBg} ${t.hardShadow} ${open ? 'pointer-events-auto translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`}
                 style={{ maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' }}
             >
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-0">
                     <div>
                         <Section label="Brush">
                             <div className="mb-2 flex items-center gap-2">
-                                <span className={`text-xs font-medium ${t.textMuted}`}>Size</span>
-                                <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>
+                                <span className={`text-xs font-bold ${t.textMuted}`}>Size</span>
+                                <span className={`ml-auto rounded-md border px-1.5 py-0.5 text-[11px] font-black tabular-nums ${t.inkBorder} ${t.dark ? 'bg-neutral-800 text-amber-300' : 'bg-amber-200 text-stone-950'}`}>
                                     {brush.width}px
                                 </span>
                             </div>
@@ -246,14 +261,14 @@ export default function Toolbar(props: Props) {
                                 max={40}
                                 value={brush.width}
                                 onChange={(e) => onBrushChange({ ...brush, width: Number(e.target.value) })}
-                                className={`w-full ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
+                                className={`w-full cursor-pointer ${t.dark ? 'accent-amber-400' : 'accent-stone-900'}`}
                             />
 
                             <div className="mt-3">
-                                <div className={`mb-2 text-[10px] font-semibold uppercase tracking-wider ${t.textFaint}`}>
+                                <div className={`mb-2 text-[10px] font-black uppercase tracking-wider ${t.textFaint}`}>
                                     Presets
                                 </div>
-                                <div className="grid grid-cols-4 gap-1">
+                                <div className="grid grid-cols-4 gap-1.5">
                                     {PRESETS.map((p) => {
                                         const active = brush.width === p.width;
                                         return (
@@ -261,7 +276,11 @@ export default function Toolbar(props: Props) {
                                                 key={p.label}
                                                 onClick={() => onBrushChange({ ...brush, width: p.width })}
                                                 title={p.label}
-                                                className={`flex h-10 items-center justify-center rounded-lg transition-colors ${active ? t.btnActive : t.panelBtnIdle
+                                                className={`flex h-10 items-center justify-center rounded-xl text-xs font-bold transition-all active:scale-95 ${active
+                                                    ? t.dark
+                                                        ? 'bg-amber-400 text-stone-950 border-2 border-neutral-700'
+                                                        : 'bg-stone-900 text-amber-300 border-2 border-stone-900'
+                                                    : t.panelBtnIdle
                                                     }`}
                                             >
                                                 <span
@@ -269,7 +288,11 @@ export default function Toolbar(props: Props) {
                                                     style={{
                                                         width: Math.min(p.width, 20),
                                                         height: Math.min(p.width, 20),
-                                                        backgroundColor: active ? '#ffffff' : 'currentColor',
+                                                        backgroundColor: active
+                                                            ? t.dark
+                                                                ? '#0a0a0a'
+                                                                : '#fcd34d'
+                                                            : 'currentColor',
                                                     }}
                                                 />
                                             </button>
@@ -279,17 +302,21 @@ export default function Toolbar(props: Props) {
                             </div>
 
                             <div className="mt-3">
-                                <div className={`mb-2 text-[10px] font-semibold uppercase tracking-wider ${t.textFaint}`}>
+                                <div className={`mb-2 text-[10px] font-black uppercase tracking-wider ${t.textFaint}`}>
                                     Pressure
                                 </div>
-                                <div className="grid grid-cols-3 gap-1">
+                                <div className="grid grid-cols-3 gap-1.5">
                                     {(['off', 'linear', 'ease'] as const).map((mode) => {
                                         const active = brush.pressureMode === mode;
                                         return (
                                             <button
                                                 key={mode}
                                                 onClick={() => onBrushChange({ ...brush, pressureMode: mode })}
-                                                className={`flex h-8 items-center justify-center rounded-lg text-xs font-medium capitalize transition-colors ${active ? t.btnActive : t.panelBtnIdle
+                                                className={`flex h-8 items-center justify-center rounded-xl text-xs font-bold capitalize transition-all active:scale-95 ${active
+                                                    ? t.dark
+                                                        ? 'bg-amber-400 text-stone-950 border-2 border-neutral-700'
+                                                        : 'bg-stone-900 text-amber-300 border-2 border-stone-900'
+                                                    : t.panelBtnIdle
                                                     }`}
                                             >
                                                 {mode}
@@ -299,7 +326,7 @@ export default function Toolbar(props: Props) {
                                 </div>
                                 {brush.pressureMode !== 'off' && (
                                     <div className="mt-2 flex items-center gap-2">
-                                        <span className={`text-xs ${t.textMuted}`}>Min width</span>
+                                        <span className={`text-xs font-medium ${t.textMuted}`}>Min width</span>
                                         <input
                                             type="range"
                                             min={5}
@@ -309,9 +336,9 @@ export default function Toolbar(props: Props) {
                                             onChange={(e) =>
                                                 onBrushChange({ ...brush, pressureMin: Number(e.target.value) / 100 })
                                             }
-                                            className={`ml-auto w-24 ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
+                                            className={`ml-auto w-24 cursor-pointer ${t.dark ? 'accent-amber-400' : 'accent-stone-900'}`}
                                         />
-                                        <span className={`w-10 text-xs tabular-nums ${t.textMuted}`}>
+                                        <span className={`w-10 text-xs font-bold tabular-nums ${t.textMuted}`}>
                                             {Math.round(brush.pressureMin * 100)}%
                                         </span>
                                     </div>
@@ -319,11 +346,10 @@ export default function Toolbar(props: Props) {
                             </div>
 
                             <div className="mt-3 flex items-center gap-2">
-                                <span className={`text-xs font-medium ${t.textMuted}`}>Preview</span>
+                                <span className={`text-xs font-bold ${t.textMuted}`}>Preview</span>
                                 <div
-                                    className={`ml-auto flex h-10 w-10 items-center justify-center rounded-lg border ${t.dark ? 'border-neutral-700' : 'border-black/10'
-                                        }`}
-                                    style={{ backgroundColor: t.dark ? '#0f0f0f' : '#ffffff' }}
+                                    className={`ml-auto flex h-10 w-10 items-center justify-center rounded-xl border-2 ${t.inkBorder}`}
+                                    style={{ backgroundColor: t.dark ? '#0a0a0a' : '#FFFDF7' }}
                                 >
                                     <div
                                         className="rounded-full transition-all duration-150"
@@ -340,7 +366,7 @@ export default function Toolbar(props: Props) {
                         </Section>
 
                         <Section label="Brush Type">
-                            <div className="grid grid-cols-1 gap-1">
+                            <div className="grid grid-cols-1 gap-1.5">
                                 {(['pen', 'pencil', 'marker', 'highlighter', 'calligraphy'] as const).map((b) => {
                                     const Icon = BRUSH_ICONS[b];
                                     const active = brush.brushType === b;
@@ -348,7 +374,11 @@ export default function Toolbar(props: Props) {
                                         <button
                                             key={b}
                                             onClick={() => onBrushTypeChange(b)}
-                                            className={`flex h-9 items-center gap-2 rounded-lg px-2 text-xs font-medium capitalize transition-colors ${active ? t.btnActive : t.panelBtnIdle
+                                            className={`flex h-9 items-center gap-2 rounded-xl px-2.5 text-xs font-bold capitalize transition-all active:scale-95 ${active
+                                                ? t.dark
+                                                    ? 'bg-amber-400 text-stone-950 border-2 border-neutral-700'
+                                                    : 'bg-stone-900 text-amber-300 border-2 border-stone-900'
+                                                : t.panelBtnIdle
                                                 }`}
                                         >
                                             <Icon />
@@ -362,7 +392,7 @@ export default function Toolbar(props: Props) {
 
                     <div>
                         <Section label="History">
-                            <div className="grid grid-cols-2 gap-1">
+                            <div className="grid grid-cols-2 gap-1.5">
                                 <PanelButton onClick={onUndo} title="Undo (Ctrl Z)">
                                     <UndoIcon /> <span>Undo</span>
                                 </PanelButton>
@@ -374,10 +404,12 @@ export default function Toolbar(props: Props) {
                         {showFull && (
                             <Section label="View">
                                 <div className="mb-2 flex items-center gap-2">
-                                    <span className={`text-xs ${t.textMuted}`}>Zoom</span>
-                                    <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>{Math.round(scale * 100)}%</span>
+                                    <span className={`text-xs font-bold ${t.textMuted}`}>Zoom</span>
+                                    <span className={`ml-auto rounded-md border px-1.5 py-0.5 text-[11px] font-black tabular-nums ${t.inkBorder} ${t.dark ? 'bg-neutral-800 text-sky-300' : 'bg-sky-200 text-stone-950'}`}>
+                                        {Math.round(scale * 100)}%
+                                    </span>
                                 </div>
-                                <div className="grid grid-cols-4 gap-1">
+                                <div className="grid grid-cols-4 gap-1.5">
                                     <PanelButton onClick={onZoomOut} title="Zoom out">
                                         <ZoomOutIcon />
                                     </PanelButton>
@@ -385,7 +417,7 @@ export default function Toolbar(props: Props) {
                                         <ZoomInIcon />
                                     </PanelButton>
                                     <PanelButton onClick={onResetZoom} title="100%">
-                                        <span className="text-xs">1:1</span>
+                                        <span className="text-xs font-black">1:1</span>
                                     </PanelButton>
                                     <PanelButton onClick={onFit} title="Fit drawing">
                                         <FitIcon />
@@ -397,8 +429,8 @@ export default function Toolbar(props: Props) {
                         {trace && showFull && (
                             <Section label="Trace">
                                 <div className="mb-2 flex items-center gap-2">
-                                    <span className={`text-xs ${t.textMuted}`}>Opacity</span>
-                                    <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>
+                                    <span className={`text-xs font-bold ${t.textMuted}`}>Opacity</span>
+                                    <span className={`ml-auto text-xs font-bold tabular-nums ${t.textMuted}`}>
                                         {Math.round(trace.opacity * 100)}%
                                     </span>
                                 </div>
@@ -408,12 +440,16 @@ export default function Toolbar(props: Props) {
                                     max={100}
                                     value={Math.round(trace.opacity * 100)}
                                     onChange={(e) => onTraceChange({ ...trace, opacity: Number(e.target.value) / 100 })}
-                                    className={`w-full ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
+                                    className={`w-full cursor-pointer ${t.dark ? 'accent-amber-400' : 'accent-stone-900'}`}
                                 />
 
                                 <button
                                     onClick={() => onTraceEditingChange(!traceEditing)}
-                                    className={`mt-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${traceEditing ? t.btnActive : t.panelBtnIdle
+                                    className={`mt-2 w-full rounded-xl px-2 py-1.5 text-xs font-bold transition-all active:scale-95 ${traceEditing
+                                        ? t.dark
+                                            ? 'bg-amber-400 text-stone-950 border-2 border-neutral-700'
+                                            : 'bg-stone-900 text-amber-300 border-2 border-stone-900'
+                                        : t.panelBtnIdle
                                         }`}
                                     title="Move or resize the trace image"
                                 >
@@ -422,24 +458,28 @@ export default function Toolbar(props: Props) {
 
                                 <button
                                     onClick={onTraceRemove}
-                                    className="mt-2 w-full rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                                    className={`mt-2 w-full rounded-xl px-2 py-1.5 text-xs font-bold transition-colors ${t.panelBtnDanger}`}
                                 >
                                     Remove trace
                                 </button>
                             </Section>
                         )}
 
-                        {showFull && (<Section label="Appearance" last>
-                            <div className="flex items-center gap-2">
-                                <span className={`text-xs ${t.textMuted}`}>Theme</span>
-                                <button
-                                    onClick={() => onThemeChange(theme === 'light' ? 'dark' : 'light')}
-                                    className={`ml-auto rounded-md px-2 py-1 text-xs font-medium transition-colors ${t.textPrimary} ${t.dark ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}
-                                >
-                                    {theme === 'light' ? 'Light → Dark' : 'Dark → Light'}
-                                </button>
-                            </div>
-                        </Section>
+                        {showFull && (
+                            <Section label="Appearance" last>
+                                <div className="flex items-center gap-2">
+                                    <span className={`text-xs font-bold ${t.textMuted}`}>Theme</span>
+                                    <button
+                                        onClick={() => onThemeChange(theme === 'light' ? 'dark' : 'light')}
+                                        className={`ml-auto rounded-xl border-2 px-2.5 py-1 text-xs font-black transition-all active:scale-95 ${t.inkBorder} ${t.dark
+                                            ? 'bg-neutral-800 text-amber-300 hover:bg-neutral-700'
+                                            : 'bg-amber-200 text-stone-950 hover:bg-amber-300'
+                                            }`}
+                                    >
+                                        {theme === 'light' ? 'Light → Dark' : 'Dark → Light'}
+                                    </button>
+                                </div>
+                            </Section>
                         )}
                     </div>
 
@@ -448,7 +488,9 @@ export default function Toolbar(props: Props) {
                         <Section label="Views">
                             <button
                                 onClick={onSaveBookmark}
-                                className={`mb-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${t.dark ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700' : 'bg-stone-200 text-stone-800 hover:bg-stone-300'
+                                className={`mb-2 w-full rounded-xl border-2 px-2 py-1.5 text-xs font-black transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${t.inkBorder} ${t.hardShadowSm} ${t.dark
+                                    ? 'bg-neutral-800 text-amber-300 hover:bg-neutral-700'
+                                    : 'bg-amber-200 text-stone-950 hover:bg-amber-300'
                                     }`}
                                 title="Save current view (Ctrl+Shift+S)"
                             >
@@ -460,24 +502,24 @@ export default function Toolbar(props: Props) {
                                     No saved views
                                 </div>
                             ) : (
-                                <ul className="space-y-0.5">
+                                <ul className="space-y-1">
                                     {bookmarks.map((b, i) => (
-                                        <li key={b.id} className="group flex items-center">
+                                        <li key={b.id} className="group flex items-center gap-1">
                                             <button
                                                 onClick={() => onJumpToBookmark(b)}
-                                                className={`flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors ${t.dark
-                                                    ? 'text-neutral-300 hover:bg-neutral-800'
-                                                    : 'text-stone-700 hover:bg-stone-200'
+                                                className={`flex-1 truncate rounded-xl px-2.5 py-1 text-left text-xs font-semibold transition-colors ${t.dark
+                                                    ? 'text-neutral-200 hover:bg-neutral-800'
+                                                    : 'text-stone-800 hover:bg-amber-100'
                                                     }`}
                                                 title={`Jump to "${b.name}" (Ctrl+Shift+${i + 1})`}
                                             >
-                                                <span className={t.textFaint}>{i + 1}.</span> {b.name}
+                                                <span className={`font-black ${t.textFaint}`}>{i + 1}.</span> {b.name}
                                             </button>
                                             <button
                                                 onClick={() => onDeleteBookmark(b.id)}
-                                                className={`rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 ${t.dark
-                                                    ? 'text-neutral-500 hover:bg-neutral-800 hover:text-red-400'
-                                                    : 'text-stone-400 hover:bg-stone-200 hover:text-red-600'
+                                                className={`rounded-lg p-1 opacity-0 transition-opacity group-hover:opacity-100 ${t.dark
+                                                    ? 'text-neutral-400 hover:bg-neutral-800 hover:text-rose-400'
+                                                    : 'text-stone-500 hover:bg-rose-100 hover:text-rose-600'
                                                     }`}
                                                 title="Delete bookmark"
                                                 aria-label={`Delete bookmark ${b.name}`}
@@ -492,8 +534,8 @@ export default function Toolbar(props: Props) {
                     </div>
 
                     <div className="col-span-2">
-                        <Section label="File">
-                            <div className="grid grid-cols-2 gap-1">
+                        <Section label="File" last>
+                            <div className="grid grid-cols-2 gap-1.5">
                                 <PanelButton onClick={onExport} title="Export PNG">
                                     <DownloadIcon /> <span>Save</span>
                                 </PanelButton>
@@ -502,29 +544,19 @@ export default function Toolbar(props: Props) {
                                 </PanelButton>
                             </div>
 
-                            {showFull && (
-                                <div className="mt-2 grid grid-cols-2 gap-1">
-
-                                    <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
-                                        <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
-                                    </PanelButton>
-                                    <PanelButton onClick={onAddTrace} title="Add trace image">
-                                        <ImageIcon /> <span>Trace</span>
-                                    </PanelButton>
-                                </div>
-                            )}
-
+                            <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
+                                    <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
+                                </PanelButton>
+                                <PanelButton onClick={onAddTrace} title="Add trace image">
+                                    <ImageIcon /> <span>Trace</span>
+                                </PanelButton>
+                            </div>
                         </Section>
                     </div>
-
-
-
                 </div>
-
             </div>
-
         </>
-
     );
 }
 
@@ -534,7 +566,8 @@ function Section({
     const t = useTokens();
     return (
         <div className={last ? '' : 'mb-4'}>
-            <div className={`mb-2 text-[10px] font-semibold uppercase tracking-wider ${t.textFaint}`}>
+            <div className={`mb-2 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${t.dark ? 'bg-neutral-800 text-neutral-300' : 'bg-stone-200/80 text-stone-700'
+                }`}>
                 {label}
             </div>
             {children}
@@ -546,7 +579,7 @@ function PanelButton({
     children, onClick, title, danger,
 }: { children: React.ReactNode; onClick: () => void; title: string; danger?: boolean }) {
     const t = useTokens();
-    const base = 'flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors';
+    const base = 'flex h-9 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all active:scale-95';
     return (
         <button
             onClick={onClick}

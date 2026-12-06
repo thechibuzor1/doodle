@@ -38,6 +38,14 @@ export default function Minimap({
     const theme = useTheme();
     const dark = theme === 'dark';
 
+    const inkBorder = dark ? 'border-neutral-700' : 'border-stone-900';
+    const hardShadow = dark
+        ? 'shadow-[4px_4px_0px_#000000]'
+        : 'shadow-[4px_4px_0px_#1c1917]';
+    const hardShadowSm = dark
+        ? 'shadow-[3px_3px_0px_#000000]'
+        : 'shadow-[3px_3px_0px_#1c1917]';
+
     // Compute world bounds and the map's view transform.
     // Shared by rendering and hit-testing (drag/click).
     const getMapView = useCallback(() => {
@@ -109,13 +117,13 @@ export default function Minimap({
         if (!mapView || strokes.length === 0) {
             // Empty state: fill background and exit.
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.fillStyle = bgRef.current ?? (dark ? '#0f0f0f' : '#ffffff');
+            ctx.fillStyle = bgRef.current ?? (dark ? '#0a0a0a' : '#FFFDF7');
             ctx.fillRect(0, 0, MAP_W, MAP_H);
             return;
         }
 
         drawStrokes(ctx, strokes, dpr, mapView, {
-            background: bgRef.current ?? (dark ? '#0f0f0f' : '#ffffff'),
+            background: bgRef.current ?? (dark ? '#0a0a0a' : '#FFFDF7'),
             grid: false,
             gridColor: '',
         });
@@ -142,13 +150,13 @@ export default function Minimap({
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
             // Halo (inverse of the rect color)
-            ctx.strokeStyle = dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.9)';
+            ctx.strokeStyle = dark ? 'rgba(0,0,0,0.7)' : 'rgba(255,253,247,0.95)';
             ctx.lineWidth = 3;
             ctx.strokeRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
 
             // The rect itself
-            ctx.strokeStyle = dark ? '#7dd3c0' : '#0f766e'; // light teal / teal-700
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = dark ? '#fbbf24' : '#0f766e';
+            ctx.lineWidth = 1.75;
             ctx.strokeRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
         }
     }, [version, scale, theme, strokesRef, viewRef, bgRef, dark, getMapView, mainCanvasRef, collapsed]);
@@ -190,10 +198,11 @@ export default function Minimap({
         return (
             <button
                 onClick={() => setCollapsed(false)}
-                className={`fixed bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-xl border shadow-sm transition-colors ${dark
-                    ? 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:bg-neutral-800 hover:text-white'
-                    : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 hover:text-stone-900'
-                    }`}
+                className={`fixed bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-2xl border-2 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+                    dark
+                        ? 'bg-neutral-900 text-amber-300 hover:bg-neutral-800'
+                        : 'bg-[#FFFDF7] text-stone-900 hover:bg-amber-100'
+                }`}
                 title="Show minimap"
                 aria-label="Show minimap"
             >
@@ -205,8 +214,7 @@ export default function Minimap({
     return (
         <div className="group fixed bottom-4 right-4 z-10">
             <div
-                className={`relative overflow-hidden rounded-2xl border shadow-md transition-shadow hover:shadow-lg ${dark ? 'border-neutral-800' : 'border-stone-200'
-                    }`}
+                className={`relative overflow-hidden rounded-2xl border-2 transition-transform ${inkBorder} ${hardShadow}`}
             >
                 <canvas
                     ref={canvasRef}
@@ -217,13 +225,14 @@ export default function Minimap({
                     className="block cursor-pointer touch-none"
                     style={{ width: `${MAP_W}px`, height: `${MAP_H}px` }}
                 />
-                {/* Collapse button — appears on hover */}
+                {/* Collapse button */}
                 <button
                     onClick={() => setCollapsed(true)}
-                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md opacity-100 backdrop-blur transition-opacity md:opacity-0 md:group-hover:opacity-100 ${dark
-                        ? 'bg-neutral-900/80 text-neutral-300 hover:bg-neutral-800 hover:text-white'
-                        : 'bg-white/80 text-stone-600 hover:bg-white hover:text-stone-900'
-                        }`}
+                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 opacity-100 transition-all md:opacity-0 md:group-hover:opacity-100 ${inkBorder} ${
+                        dark
+                            ? 'bg-neutral-900/90 text-neutral-200 hover:bg-amber-400 hover:text-stone-950'
+                            : 'bg-[#FFFDF7]/90 text-stone-800 hover:bg-amber-300 hover:text-stone-950'
+                    }`}
                     title="Hide minimap"
                     aria-label="Hide minimap"
                 >
