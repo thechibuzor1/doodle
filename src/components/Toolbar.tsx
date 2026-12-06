@@ -4,6 +4,7 @@ import { ChevronIcon, CloseIcon, DownloadIcon, EraserIcon, FitIcon, PenIcon, Red
 import { useTheme } from '../lib/themeContext';
 import BrushWheel from './BrushWheel';
 import { uiState } from '../lib/uiState';
+import { sfx } from '../lib/sound';
 
 function useTokens() {
     const theme = useTheme();
@@ -53,6 +54,7 @@ function useTokens() {
             : 'bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100',
     };
 }
+
 
 type Props = {
     brush: BrushSettings;
@@ -169,6 +171,28 @@ export default function Toolbar(props: Props) {
         window.addEventListener('pointerdown', onDown);
         return () => window.removeEventListener('pointerdown', onDown);
     }, [open]);
+
+    useEffect(() => {
+        return () => {
+            uiState.wheelOpen = false;
+            uiState.panelOpen = false;
+        };
+    }, []);
+
+    const handleUndo = () => {
+        sfx.skip();
+        onUndo();
+    };
+
+    const handleRedo = () => {
+        sfx.pop();
+        onRedo();
+    };
+
+    const handleClear = () => {
+        sfx.skip();
+        onClear();
+    };
 
     return (
         <>
@@ -393,10 +417,10 @@ export default function Toolbar(props: Props) {
                     <div>
                         <Section label="History">
                             <div className="grid grid-cols-2 gap-1.5">
-                                <PanelButton onClick={onUndo} title="Undo (Ctrl Z)">
+                                <PanelButton onClick={handleUndo} title="Undo (Ctrl Z)">
                                     <UndoIcon /> <span>Undo</span>
                                 </PanelButton>
-                                <PanelButton onClick={onRedo} title="Redo (Ctrl Shift Z)">
+                                <PanelButton onClick={handleRedo} title="Redo (Ctrl Shift Z)">
                                     <RedoIcon /> <span>Redo</span>
                                 </PanelButton>
                             </div>
@@ -539,7 +563,7 @@ export default function Toolbar(props: Props) {
                                 <PanelButton onClick={onExport} title="Export PNG">
                                     <DownloadIcon /> <span>Save</span>
                                 </PanelButton>
-                                <PanelButton onClick={onClear} title="Clear canvas" danger>
+                                <PanelButton onClick={handleClear} title="Clear canvas" danger>
                                     <TrashIcon /> <span>Clear</span>
                                 </PanelButton>
                             </div>

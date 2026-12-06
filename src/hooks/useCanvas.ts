@@ -70,8 +70,6 @@ export function useCanvas(
     traceOnChangeRef.current = onTraceChange;
   }, [onTraceChange]);
 
-
-
   const traceDragRef = useRef<
     | { mode: "move"; startScreen: Point; startTrace: TraceImage }
     | { mode: "resize"; startScreen: Point; startTrace: TraceImage }
@@ -288,30 +286,6 @@ export function useCanvas(
     render();
   }, [theme, render]);
 
-  // Setup
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctxRef.current = ctx;
-
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const cssW = window.innerWidth;
-      const cssH = window.innerHeight;
-      canvas.width = Math.floor(cssW * dpr);
-      canvas.height = Math.floor(cssH * dpr);
-      canvas.style.width = `${cssW}px`;
-      canvas.style.height = `${cssH}px`;
-      render();
-    };
-
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, [render]);
-
   const persist = useCallback(() => {
     saveStrokes(strokesRef.current);
   }, []);
@@ -342,53 +316,66 @@ export function useCanvas(
     a.click();
   }
 
+  const resetPointerState = useCallback(() => {
+    pointersRef.current.clear();
+    pinchRef.current = null;
+    dragPanRef.current = null;
+    currentStrokeRef.current = null;
+    traceDragRef.current = null;
+  }, []);
+
   // Setup
-useEffect(() => {
-  let cancelled = false;
-  let raf = 0;
-  let resizeHandler: (() => void) | null = null;
+  useEffect(() => {
+    let cancelled = false;
+    let raf = 0;
+    let resizeHandler: (() => void) | null = null;
+    let activeCanvas: HTMLCanvasElement | null = null;
 
-  const setup = () => {
-    if (cancelled) return;
+    const setup = () => {
+      if (cancelled) return;
 
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      // Canvas not yet in the DOM (PictionaryScreen only mounts it during play).
-      raf = requestAnimationFrame(setup);
-      return;
-    }
-    if (ctxRef.current) return;
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        raf = requestAnimationFrame(setup);
+        return;
+      }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctxRef.current = ctx;
+      if (activeCanvas === canvas && ctxRef.current) return;
 
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const cssW = window.innerWidth;
-      const cssH = window.innerHeight;
-      canvas.width = Math.floor(cssW * dpr);
-      canvas.height = Math.floor(cssH * dpr);
-      canvas.style.width = `${cssW}px`;
-      canvas.style.height = `${cssH}px`;
-      render();
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      activeCanvas = canvas;
+      ctxRef.current = ctx;
+
+      const resize = () => {
+        const dpr = window.devicePixelRatio || 1;
+        const cssW = window.innerWidth;
+        const cssH = window.innerHeight;
+        canvas.width = Math.floor(cssW * dpr);
+        canvas.height = Math.floor(cssH * dpr);
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+        render();
+      };
+
+      resize();
+      resizeHandler = resize;
+      window.addEventListener("resize", resize);
     };
 
-    resize();
-    resizeHandler = resize;
-    window.addEventListener("resize", resize);
-  };
+    setup();
 
-  setup();
-
-  return () => {
-    cancelled = true;
-    cancelAnimationFrame(raf);
-    if (resizeHandler) {
-      window.removeEventListener("resize", resizeHandler);
-    }
-  };
-}, [render]);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      if (resizeHandler) {
+        window.removeEventListener("resize", resizeHandler);
+      }
+      ctxRef.current = null;
+      resetPointerState();
+    };
+  }, [render, resetPointerState]);
 
   const exportPNG = useCallback(() => {
     const canvas = canvasRef.current;
@@ -938,10 +925,14 @@ useEffect(() => {
 
   // Wheel
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    let cancelled = false;
+    let raf = 0;
+    let attachedCanvas: HTMLCanvasElement | null = null;
 
     const onWheel = (e: WheelEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const rect = canvas.getBoundingClientRect();
@@ -972,9 +963,28 @@ useEffect(() => {
       }
     };
 
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
-  }, [setView]);
+    const attach = () => {
+      if (cancelled) return;
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        raf = requestAnimationFrame(attach);
+        return;
+      }
+      if (attachedCanvas !== canvas) {
+        attachedCanvas?.removeEventListener("wheel", onWheel);
+        canvas.addEventListener("wheel", onWheel, { passive: false });
+        attachedCanvas = canvas;
+      }
+    };
+
+    attach();
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      attachedCanvas?.removeEventListener("wheel", onWheel);
+    };
+  }, [setView, version]);
 
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
@@ -982,9 +992,10 @@ useEffect(() => {
     strokesRef.current = [];
     bumpVersion();
     currentStrokeRef.current = null;
+    resetPointerState();
     persist();
     render();
-  }, [persist, render, bumpVersion]);
+  }, [persist, render, bumpVersion, resetPointerState]);
 
   const getCurrentView = useCallback((): View => {
     return { ...viewRef.current };
