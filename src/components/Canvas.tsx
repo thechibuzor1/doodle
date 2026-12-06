@@ -7,6 +7,7 @@ type Props = {
     onPointerMove: (e: React.PointerEvent<HTMLCanvasElement>) => void;
     onPointerUp: (e: React.PointerEvent<HTMLCanvasElement>) => void;
     onPointerLeave: () => void;
+    traceEditing: boolean;
 };
 
 export default function Canvas({
@@ -16,6 +17,7 @@ export default function Canvas({
     onPointerMove,
     onPointerUp,
     onPointerLeave,
+    traceEditing
 }: Props) {
     return (
         <>
@@ -27,7 +29,7 @@ export default function Canvas({
                 onPointerCancel={onPointerUp}
                 onPointerLeave={onPointerLeave}
                 onContextMenu={(e) => e.preventDefault()}
-                className="block cursor-none touch-none"
+                className={`block touch-none ${traceEditing ? 'cursor-move' : 'cursor-none'}`}
             />
             <div
                 ref={cursorRef}

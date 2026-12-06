@@ -137,3 +137,20 @@ export const CalligraphyIcon = (props: IconProps) => (
     <path d="M14 5h6v6" />
   </Base>
 );
+
+export const PaletteIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4.5-8-9-8z" />
+    <circle cx="8" cy="10" r="1" fill="currentColor" />
+    <circle cx="12" cy="8" r="1" fill="currentColor" />
+    <circle cx="16" cy="11" r="1" fill="currentColor" />
+  </Base>
+);
+
+export const FillIcon = (props: IconProps) => (
+  <Base {...props}>
+    <path d="m19 11-8-8-8.5 8.5a2 2 0 0 0 0 2.8L8 19a2 2 0 0 0 2.8 0L19 11z" />
+    <path d="m5 14 4 4" />
+    <path d="M20 17c0 1.5 1 3 1 3s1-1.5 1-3a1 1 0 0 0-2 0z" />
+  </Base>
+);

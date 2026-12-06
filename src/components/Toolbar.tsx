@@ -69,6 +69,10 @@ type Props = {
     onAddTrace: () => void;
     brushType: BrushType;
     onBrushTypeChange: (t: BrushType) => void;
+    traceEditing: boolean;
+    onTraceEditingChange: (v: boolean) => void;
+    onAddColoringPage: () => void;
+    mode?: 'full' | 'draw';
 };
 
 export default function Toolbar(props: Props) {
@@ -82,8 +86,10 @@ export default function Toolbar(props: Props) {
         bookmarks, onSaveBookmark, onJumpToBookmark, onDeleteBookmark,
         trace, onTraceChange, onTraceRemove,
         hasReference, onAddReference, onAddTrace,
-        onBrushTypeChange,      // ← ADD THIS
+        onBrushTypeChange, onTraceEditingChange, traceEditing, mode
     } = props;
+
+    const showFull = (mode ?? 'full') === 'full';
 
     const BRUSH_ICONS: Record<BrushType, React.FC> = {
         pen: PenIcon,
@@ -222,10 +228,10 @@ export default function Toolbar(props: Props) {
             {/* ---- EXPANDED PANEL ---- */}
             <div
                 ref={panelRef}
-                className={`fixed left-19 top-1/2 z-10  -translate-y-1/2 rounded-2xl border p-4 shadow-sm transition-all duration-200 ease-out ${t.panelBg} ${open ? 'pointer-events-auto translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`}
+                className={`fixed left-19 top-1/2 z-10 w-110 max-w-[calc(100vw-6rem)] -translate-y-1/2 rounded-2xl border p-4 shadow-sm transition-all duration-200 ease-out ${t.panelBg} ${open ? 'pointer-events-auto translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`}
                 style={{ maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' }}
             >
-                <div className="grid grid-cols-2 gap-x-4 gap-y-0">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-8 gap-y-0">
                     <div>
                         <Section label="Brush">
                             <div className="mb-2 flex items-center gap-2">
@@ -365,29 +371,30 @@ export default function Toolbar(props: Props) {
                                 </PanelButton>
                             </div>
                         </Section>
+                        {showFull && (
+                            <Section label="View">
+                                <div className="mb-2 flex items-center gap-2">
+                                    <span className={`text-xs ${t.textMuted}`}>Zoom</span>
+                                    <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>{Math.round(scale * 100)}%</span>
+                                </div>
+                                <div className="grid grid-cols-4 gap-1">
+                                    <PanelButton onClick={onZoomOut} title="Zoom out">
+                                        <ZoomOutIcon />
+                                    </PanelButton>
+                                    <PanelButton onClick={onZoomIn} title="Zoom in">
+                                        <ZoomInIcon />
+                                    </PanelButton>
+                                    <PanelButton onClick={onResetZoom} title="100%">
+                                        <span className="text-xs">1:1</span>
+                                    </PanelButton>
+                                    <PanelButton onClick={onFit} title="Fit drawing">
+                                        <FitIcon />
+                                    </PanelButton>
+                                </div>
+                            </Section>
+                        )}
 
-                        <Section label="View">
-                            <div className="mb-2 flex items-center gap-2">
-                                <span className={`text-xs ${t.textMuted}`}>Zoom</span>
-                                <span className={`ml-auto text-xs tabular-nums ${t.textMuted}`}>{Math.round(scale * 100)}%</span>
-                            </div>
-                            <div className="grid grid-cols-4 gap-1">
-                                <PanelButton onClick={onZoomOut} title="Zoom out">
-                                    <ZoomOutIcon />
-                                </PanelButton>
-                                <PanelButton onClick={onZoomIn} title="Zoom in">
-                                    <ZoomInIcon />
-                                </PanelButton>
-                                <PanelButton onClick={onResetZoom} title="100%">
-                                    <span className="text-xs">1:1</span>
-                                </PanelButton>
-                                <PanelButton onClick={onFit} title="Fit drawing">
-                                    <FitIcon />
-                                </PanelButton>
-                            </div>
-                        </Section>
-
-                        {trace && (
+                        {trace && showFull && (
                             <Section label="Trace">
                                 <div className="mb-2 flex items-center gap-2">
                                     <span className={`text-xs ${t.textMuted}`}>Opacity</span>
@@ -403,6 +410,16 @@ export default function Toolbar(props: Props) {
                                     onChange={(e) => onTraceChange({ ...trace, opacity: Number(e.target.value) / 100 })}
                                     className={`w-full ${t.dark ? 'accent-neutral-200' : 'accent-stone-900'}`}
                                 />
+
+                                <button
+                                    onClick={() => onTraceEditingChange(!traceEditing)}
+                                    className={`mt-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${traceEditing ? t.btnActive : t.panelBtnIdle
+                                        }`}
+                                    title="Move or resize the trace image"
+                                >
+                                    {traceEditing ? '✓ Editing position' : 'Move / Resize'}
+                                </button>
+
                                 <button
                                     onClick={onTraceRemove}
                                     className="mt-2 w-full rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50"
@@ -412,7 +429,7 @@ export default function Toolbar(props: Props) {
                             </Section>
                         )}
 
-                        <Section label="Appearance" last>
+                        {showFull && (<Section label="Appearance" last>
                             <div className="flex items-center gap-2">
                                 <span className={`text-xs ${t.textMuted}`}>Theme</span>
                                 <button
@@ -423,6 +440,7 @@ export default function Toolbar(props: Props) {
                                 </button>
                             </div>
                         </Section>
+                        )}
                     </div>
 
                     {/* Full-width sections below the two columns */}
@@ -484,14 +502,17 @@ export default function Toolbar(props: Props) {
                                 </PanelButton>
                             </div>
 
-                            <div className="mt-2 grid grid-cols-2 gap-1">
-                                <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
-                                    <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
-                                </PanelButton>
-                                <PanelButton onClick={onAddTrace} title="Add trace image">
-                                    <ImageIcon /> <span>Trace</span>
-                                </PanelButton>
-                            </div>
+                            {showFull && (
+                                <div className="mt-2 grid grid-cols-2 gap-1">
+
+                                    <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
+                                        <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
+                                    </PanelButton>
+                                    <PanelButton onClick={onAddTrace} title="Add trace image">
+                                        <ImageIcon /> <span>Trace</span>
+                                    </PanelButton>
+                                </div>
+                            )}
 
                         </Section>
                     </div>

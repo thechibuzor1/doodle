@@ -37,6 +37,8 @@ export function useCanvas(
   tool: Tool,
   theme: Theme,
   trace?: TraceImage | null,
+  traceEditing: boolean = false,
+  onTraceChange?: (next: TraceImage) => void,
 ) {
   const traceImgRef = useRef<HTMLImageElement | null>(null);
   const traceStateRef = useRef<TraceImage | null>(trace ?? null);
@@ -49,7 +51,7 @@ export function useCanvas(
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
 
   const strokesRef = useRef<Stroke[]>(loadStrokes());
-  const redoRef = useRef<Stroke[]>([]); // NEW
+  const redoRef = useRef<Stroke[]>([]);
   const currentStrokeRef = useRef<Stroke | null>(null);
   const viewRef = useRef<View>({ scale: 1, offsetX: 0, offsetY: 0 });
 
@@ -58,8 +60,24 @@ export function useCanvas(
     toolRef.current = tool;
   }, [tool]);
 
-  // Keep brush in a ref so pointer handlers never go stale and
-  // never need to be recreated when the slider moves.
+  const traceEditingRef = useRef(traceEditing);
+  useEffect(() => {
+    traceEditingRef.current = traceEditing;
+  }, [traceEditing]);
+
+  const traceOnChangeRef = useRef(onTraceChange);
+  useEffect(() => {
+    traceOnChangeRef.current = onTraceChange;
+  }, [onTraceChange]);
+
+
+
+  const traceDragRef = useRef<
+    | { mode: "move"; startScreen: Point; startTrace: TraceImage }
+    | { mode: "resize"; startScreen: Point; startTrace: TraceImage }
+    | null
+  >(null);
+
   const brushRef = useRef(brush);
   useEffect(() => {
     brushRef.current = brush;
@@ -73,7 +91,6 @@ export function useCanvas(
   const [version, setVersion] = useState(0);
   const bumpVersion = useCallback(() => setVersion((v) => v + 1), []);
 
-  // --- Theme ---
   const themeRef = useRef<Theme>(theme);
   const bgRef = useRef<string>(theme === "dark" ? "#0f0f0f" : "#ffffff");
 
@@ -116,7 +133,7 @@ export function useCanvas(
     el.style.borderStyle = isEraser ? "dashed" : "solid";
   }, []);
 
-  // --- Render (simplified — delegates to drawStrokes) ---
+  // --- Render ---
   const render = useCallback(() => {
     const canvas = canvasRef.current;
     const ctx = ctxRef.current;
@@ -127,11 +144,13 @@ export function useCanvas(
       ? [...strokesRef.current, currentStrokeRef.current]
       : strokesRef.current;
 
+    const drawImage = traceImgRef.current;
+
     drawStrokes(ctx, all, dpr, viewRef.current, {
       background: bgRef.current,
       grid: true,
       gridColor: themeRef.current === "dark" ? "#3a3a3a" : "#d1d5db",
-      traceImage: traceImgRef.current,
+      traceImage: drawImage,
       traceRect: traceStateRef.current
         ? {
             worldX: traceStateRef.current.worldX,
@@ -141,6 +160,7 @@ export function useCanvas(
           }
         : undefined,
       traceOpacity: traceStateRef.current?.opacity ?? 0.5,
+      traceEditing: traceEditingRef.current,
     });
   }, []);
 
@@ -153,7 +173,6 @@ export function useCanvas(
     const cssW = canvas.width / dpr;
     const cssH = canvas.height / dpr;
 
-    // Bounding box of the drawing in world coords.
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -168,29 +187,23 @@ export function useCanvas(
     }
     if (!Number.isFinite(minX)) return view;
 
-    // Project bbox to screen space under this view.
     const { scale, offsetX, offsetY } = view;
     const left = minX * scale + offsetX;
     const top = minY * scale + offsetY;
     const right = maxX * scale + offsetX;
     const bottom = maxY * scale + offsetY;
 
-    // We require at least MARGIN px of the bbox to be on-screen in each axis.
     const MARGIN = 60;
 
     let newOffsetX = offsetX;
     let newOffsetY = offsetY;
 
-    // Horizontal clamp.
     if (right < MARGIN) {
-      // bbox is entirely to the left of viewport → push it right.
       newOffsetX += MARGIN - right;
     } else if (left > cssW - MARGIN) {
-      // bbox is entirely to the right → push it left.
       newOffsetX -= left - (cssW - MARGIN);
     }
 
-    // Vertical clamp.
     if (bottom < MARGIN) {
       newOffsetY += MARGIN - bottom;
     } else if (top > cssH - MARGIN) {
@@ -201,7 +214,7 @@ export function useCanvas(
     return { scale, offsetX: newOffsetX, offsetY: newOffsetY };
   }, []);
 
-  // Load image when id changes
+  // Load trace image when id changes
   useEffect(() => {
     if (!trace) {
       traceImgRef.current = null;
@@ -259,7 +272,6 @@ export function useCanvas(
       const cssH = canvas.height / dpr;
       const { scale } = viewRef.current;
 
-      // Center the main view on the given world point.
       setView({
         scale,
         offsetX: cssW / 2 - worldX * scale,
@@ -269,14 +281,14 @@ export function useCanvas(
     [setView],
   );
 
-  // theme effect goes HERE, right after render
+  // Theme effect
   useEffect(() => {
     themeRef.current = theme;
     bgRef.current = theme === "dark" ? "#0f0f0f" : "#ffffff";
     render();
   }, [theme, render]);
 
-  // --- Setup ---
+  // Setup
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -330,14 +342,66 @@ export function useCanvas(
     a.click();
   }
 
+  // Setup
+useEffect(() => {
+  let cancelled = false;
+  let raf = 0;
+  let resizeHandler: (() => void) | null = null;
+
+  const setup = () => {
+    if (cancelled) return;
+
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      // Canvas not yet in the DOM (PictionaryScreen only mounts it during play).
+      raf = requestAnimationFrame(setup);
+      return;
+    }
+    if (ctxRef.current) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctxRef.current = ctx;
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = window.innerWidth;
+      const cssH = window.innerHeight;
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      render();
+    };
+
+    resize();
+    resizeHandler = resize;
+    window.addEventListener("resize", resize);
+  };
+
+  setup();
+
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(raf);
+    if (resizeHandler) {
+      window.removeEventListener("resize", resizeHandler);
+    }
+  };
+}, [render]);
+
   const exportPNG = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const trace = traceStateRef.current;
+    const includeTrace = !!trace && trace.opacity >= 0.9;
+    const drawImage = traceImgRef.current;
+
     const strokes = strokesRef.current;
     const dpr = window.devicePixelRatio || 1;
     const EXPORT_SCALE = 2;
-    const exportDpr = dpr * EXPORT_SCALE; // effective pixel density of the output
+    const exportDpr = dpr * EXPORT_SCALE;
 
     const off = document.createElement("canvas");
     off.width = canvas.width * EXPORT_SCALE;
@@ -345,8 +409,7 @@ export function useCanvas(
     const octx = off.getContext("2d");
     if (!octx) return;
 
-    // Empty canvas: blank background at full export size.
-    if (strokes.length === 0) {
+    if (strokes.length === 0 && !(includeTrace && trace)) {
       octx.setTransform(1, 0, 0, 1, 0, 0);
       octx.fillStyle = bgRef.current;
       octx.fillRect(0, 0, off.width, off.height);
@@ -354,11 +417,11 @@ export function useCanvas(
       return;
     }
 
-    // Bounding box of all strokes, in world coords.
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
+
     for (const stroke of strokes) {
       for (const p of stroke.points) {
         if (p.x < minX) minX = p.x;
@@ -367,6 +430,14 @@ export function useCanvas(
         if (p.y > maxY) maxY = p.y;
       }
     }
+
+    if (includeTrace && trace) {
+      minX = Math.min(minX, trace.worldX);
+      minY = Math.min(minY, trace.worldY);
+      maxX = Math.max(maxX, trace.worldX + trace.worldW);
+      maxY = Math.max(maxY, trace.worldY + trace.worldH);
+    }
+
     if (!Number.isFinite(minX)) return;
 
     const maxStrokeWidth = strokes.reduce((m, s) => Math.max(m, s.width), 0);
@@ -376,7 +447,6 @@ export function useCanvas(
     const worldW = Math.max(1, maxX - minX + PAD * 2 + half * 2);
     const worldH = Math.max(1, maxY - minY + PAD * 2 + half * 2);
 
-    // CSS size of the EXPORT canvas (not the display canvas).
     const exportCssW = off.width / exportDpr;
     const exportCssH = off.height / exportDpr;
 
@@ -394,6 +464,17 @@ export function useCanvas(
       background: bgRef.current,
       grid: false,
       gridColor: "",
+      traceImage: includeTrace ? drawImage : undefined,
+      traceRect:
+        includeTrace && trace
+          ? {
+              worldX: trace.worldX,
+              worldY: trace.worldY,
+              worldW: trace.worldW,
+              worldH: trace.worldH,
+            }
+          : undefined,
+      traceOpacity: includeTrace ? trace.opacity : undefined,
     });
 
     download(off);
@@ -431,7 +512,6 @@ export function useCanvas(
     const cssW = canvas.width / dpr;
     const cssH = canvas.height / dpr;
 
-    // Center on the drawing's bbox if there is one; otherwise world origin.
     let cx = 0,
       cy = 0;
     if (strokesRef.current.length > 0) {
@@ -455,8 +535,8 @@ export function useCanvas(
 
     setView({
       scale: 1,
-      offsetX: cssW / 2 - cx * 1,
-      offsetY: cssH / 2 - cy * 1,
+      offsetX: cssW / 2 - cx,
+      offsetY: cssH / 2 - cy,
     });
   }, [setView]);
 
@@ -468,7 +548,6 @@ export function useCanvas(
       return;
     }
 
-    // Bounding box of all stroke points, in world coords.
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -483,7 +562,7 @@ export function useCanvas(
     }
     if (!Number.isFinite(minX)) return;
 
-    const pad = 40; // world units of padding
+    const pad = 40;
     const worldW = Math.max(1, maxX - minX + pad * 2);
     const worldH = Math.max(1, maxY - minY + pad * 2);
 
@@ -492,10 +571,8 @@ export function useCanvas(
     const cssH = canvas.height / dpr;
 
     const rawScale = Math.min(cssW / worldW, cssH / worldH);
-    // Don't zoom IN past 100% when fitting — only zoom OUT to fit large drawings.
     const newScale = Math.min(1, MAX_SCALE, Math.max(MIN_SCALE, rawScale));
 
-    // Center the bbox.
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     setView({
@@ -556,7 +633,7 @@ export function useCanvas(
     [render, updateCursor, bumpVersion],
   );
 
-  // --- Space-to-pan on desktop ---
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Space" && !e.repeat) {
@@ -620,27 +697,56 @@ export function useCanvas(
   // --- Pointer handlers ---
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      // Ignore drawing when a UI overlay (brush wheel or toolbar panel) is open.
-        if (uiState.wheelOpen || uiState.panelOpen) return;
+      if (uiState.wheelOpen || uiState.panelOpen) return;
 
       const rect = e.currentTarget.getBoundingClientRect();
       const screenPoint = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       pointersRef.current.set(e.pointerId, screenPoint);
       e.currentTarget.setPointerCapture(e.pointerId);
 
-      const pointerType = e.pointerType; // 'mouse' | 'touch' | 'pen'
+      const pointerType = e.pointerType;
 
-      // Palm rejection: if a pen has been seen, ignore touch for drawing.
       if (penDetectedRef.current && pointerType === "touch") {
-        return; // let it fall through to no-op; touch still pans via 2-pointer logic
+        return;
       }
-
       if (pointerType === "pen") {
         penDetectedRef.current = true;
       }
 
+      // Trace editing
+      if (traceEditingRef.current && traceStateRef.current) {
+        const trace = traceStateRef.current;
+        const world = screenToWorld(screenPoint.x, screenPoint.y);
+
+        const handleRadiusWorld = 16 / viewRef.current.scale;
+        const handleCx = trace.worldX + trace.worldW;
+        const handleCy = trace.worldY + trace.worldH;
+        const distToHandle = Math.hypot(world.x - handleCx, world.y - handleCy);
+
+        if (distToHandle < handleRadiusWorld) {
+          traceDragRef.current = {
+            mode: "resize",
+            startScreen: screenPoint,
+            startTrace: { ...trace },
+          };
+        } else if (
+          world.x >= trace.worldX &&
+          world.x <= trace.worldX + trace.worldW &&
+          world.y >= trace.worldY &&
+          world.y <= trace.worldY + trace.worldH
+        ) {
+          traceDragRef.current = {
+            mode: "move",
+            startScreen: screenPoint,
+            startTrace: { ...trace },
+          };
+        }
+        render();
+        return;
+      }
+
       const wantsPan =
-        e.button === 1 || // middle mouse
+        e.button === 1 ||
         spaceDownRef.current ||
         (e.pointerType === "touch" && pointersRef.current.size === 2);
 
@@ -704,7 +810,33 @@ export function useCanvas(
       if (!pointersRef.current.has(e.pointerId)) return;
       pointersRef.current.set(e.pointerId, screenPoint);
 
-      // Pinch zoom + pan.
+      if (traceDragRef.current) {
+        const drag = traceDragRef.current;
+        const dxScreen = screenPoint.x - drag.startScreen.x;
+        const dyScreen = screenPoint.y - drag.startScreen.y;
+        const { scale } = viewRef.current;
+        const dx = dxScreen / scale;
+        const dy = dyScreen / scale;
+
+        if (drag.mode === "move") {
+          traceOnChangeRef.current?.({
+            ...drag.startTrace,
+            worldX: drag.startTrace.worldX + dx,
+            worldY: drag.startTrace.worldY + dy,
+          });
+        } else {
+          const newW = Math.max(20, drag.startTrace.worldW + dx);
+          const aspect = drag.startTrace.worldW / drag.startTrace.worldH;
+          const newH = newW / aspect;
+          traceOnChangeRef.current?.({
+            ...drag.startTrace,
+            worldW: newW,
+            worldH: newH,
+          });
+        }
+        return;
+      }
+
       if (pointersRef.current.size === 2 && pinchRef.current) {
         const [a, b] = [...pointersRef.current.values()];
         const distance = Math.hypot(b.x - a.x, b.y - a.y);
@@ -726,7 +858,6 @@ export function useCanvas(
         return;
       }
 
-      // Single-pointer pan.
       if (dragPanRef.current) {
         const dx = screenPoint.x - dragPanRef.current.startScreen.x;
         const dy = screenPoint.y - dragPanRef.current.startScreen.y;
@@ -738,7 +869,6 @@ export function useCanvas(
         return;
       }
 
-      // Drawing.
       if (pointersRef.current.size === 1 && currentStrokeRef.current) {
         const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
         const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
@@ -782,6 +912,12 @@ export function useCanvas(
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
 
+      if (traceDragRef.current) {
+        traceDragRef.current = null;
+        render();
+        return;
+      }
+
       if (pointersRef.current.size === 0) {
         if (currentStrokeRef.current) {
           strokesRef.current.push(currentStrokeRef.current);
@@ -800,13 +936,12 @@ export function useCanvas(
     [persist, render, bumpVersion],
   );
 
-  // --- Wheel zoom / pan (desktop) ---
+  // Wheel
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const onWheel = (e: WheelEvent) => {
-      // ctrlKey is true for trackpad pinch AND ctrl+wheel on mouse.
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const rect = canvas.getBoundingClientRect();
@@ -828,7 +963,6 @@ export function useCanvas(
           offsetY: sy - anchorWorld.y * newScale,
         });
       } else {
-        // Plain wheel / two-finger trackpad = pan.
         e.preventDefault();
         setView({
           scale: viewRef.current.scale,
@@ -842,10 +976,9 @@ export function useCanvas(
     return () => canvas.removeEventListener("wheel", onWheel);
   }, [setView]);
 
-  // --- Imperative ops ---
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
-    redoRef.current = [...strokesRef.current]; // stash the whole drawing
+    redoRef.current = [...strokesRef.current];
     strokesRef.current = [];
     bumpVersion();
     currentStrokeRef.current = null;
@@ -881,9 +1014,7 @@ export function useCanvas(
     bgRef,
     jumpTo,
     getCurrentView,
-    jumpToView: (view: View) => {
-      setView(view);
-    },
+    jumpToView: (view: View) => setView(view),
     applyView,
   };
 }

@@ -29,7 +29,11 @@ export default function Minimap({
     mainCanvasRef
 }: Props) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return window.matchMedia('(max-width: 767px)').matches;
+    });
+
     const draggingRef = useRef(false);
     const theme = useTheme();
     const dark = theme === 'dark';
@@ -147,7 +151,7 @@ export default function Minimap({
             ctx.lineWidth = 1.5;
             ctx.strokeRect(sx1, sy1, sx2 - sx1, sy2 - sy1);
         }
-    }, [version, scale, theme, strokesRef, viewRef, bgRef, dark, getMapView, mainCanvasRef]);
+    }, [version, scale, theme, strokesRef, viewRef, bgRef, dark, getMapView, mainCanvasRef, collapsed]);
 
     // Convert a mouse event on the minimap to a world coordinate.
     const eventToWorld = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -216,7 +220,7 @@ export default function Minimap({
                 {/* Collapse button — appears on hover */}
                 <button
                     onClick={() => setCollapsed(true)}
-                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 ${dark
+                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md opacity-100 backdrop-blur transition-opacity md:opacity-0 md:group-hover:opacity-100 ${dark
                         ? 'bg-neutral-900/80 text-neutral-300 hover:bg-neutral-800 hover:text-white'
                         : 'bg-white/80 text-stone-600 hover:bg-white hover:text-stone-900'
                         }`}

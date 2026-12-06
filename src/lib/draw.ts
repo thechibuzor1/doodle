@@ -12,9 +12,15 @@ export type DrawOptions = {
   background: string;
   grid: boolean;
   gridColor: string;
-  traceImage?: HTMLImageElement | null;
-  traceRect?: { worldX: number; worldY: number; worldW: number; worldH: number };
+  traceImage?: CanvasImageSource | null;
+  traceRect?: {
+    worldX: number;
+    worldY: number;
+    worldW: number;
+    worldH: number;
+  };
   traceOpacity?: number;
+  traceEditing?: boolean;
 };
 
 export function drawStrokes(
@@ -45,27 +51,73 @@ export function drawStrokes(
   bgCtx.fillRect(0, 0, width, height);
   if (options.grid) drawGrid(bgCtx, view, dpr, options.gridColor);
 
-  if (
-    options.traceImage &&
-    options.traceRect &&
-    options.traceImage.complete &&
-    options.traceImage.naturalWidth > 0
-  ) {
-    bgCtx.save();
-    bgCtx.globalAlpha = options.traceOpacity ?? 0.5;
-    bgCtx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offsetX, dpr * offsetY);
-    bgCtx.drawImage(
-      options.traceImage,
-      options.traceRect.worldX,
-      options.traceRect.worldY,
-      options.traceRect.worldW,
-      options.traceRect.worldH,
+  if (options.traceEditing && options.traceRect) {
+    const { worldX, worldY, worldW, worldH } = options.traceRect;
+    inkCtx.save();
+    inkCtx.setTransform(
+      dpr * scale,
+      0,
+      0,
+      dpr * scale,
+      dpr * offsetX,
+      dpr * offsetY,
     );
-    bgCtx.restore();
+    inkCtx.strokeStyle = "rgba(59, 130, 246, 0.9)";
+    inkCtx.lineWidth = 1.5 / scale; // constant screen width
+    inkCtx.setLineDash([6 / scale, 4 / scale]);
+    inkCtx.strokeRect(worldX, worldY, worldW, worldH);
+
+    // Resize handle: 12px square at bottom-right (in screen space)
+    const handleSize = 12 / scale;
+    inkCtx.setLineDash([]);
+    inkCtx.fillStyle = "rgba(59, 130, 246, 1)";
+    inkCtx.fillRect(
+      worldX + worldW - handleSize / 2,
+      worldY + worldH - handleSize / 2,
+      handleSize,
+      handleSize,
+    );
+    inkCtx.restore();
+  }
+
+  if (options.traceImage && options.traceRect) {
+    // HTMLImageElement needs a load check; canvas / video / bitmap is always ready.
+    const isReady =
+      options.traceImage instanceof HTMLImageElement
+        ? options.traceImage.complete && options.traceImage.naturalWidth > 0
+        : true;
+
+    if (isReady) {
+      bgCtx.save();
+      bgCtx.globalAlpha = options.traceOpacity ?? 0.5;
+      bgCtx.setTransform(
+        dpr * scale,
+        0,
+        0,
+        dpr * scale,
+        dpr * offsetX,
+        dpr * offsetY,
+      );
+      bgCtx.drawImage(
+        options.traceImage,
+        options.traceRect.worldX,
+        options.traceRect.worldY,
+        options.traceRect.worldW,
+        options.traceRect.worldH,
+      );
+      bgCtx.restore();
+    }
   }
 
   // ---- Ink ----
-  inkCtx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offsetX, dpr * offsetY);
+  inkCtx.setTransform(
+    dpr * scale,
+    0,
+    0,
+    dpr * scale,
+    dpr * offsetX,
+    dpr * offsetY,
+  );
   inkCtx.lineCap = "round";
   inkCtx.lineJoin = "round";
 

@@ -1,11 +1,11 @@
 export type Point = { x: number; y: number };
 
 export type BrushType =
-  | 'pen'
-  | 'pencil'
-  | 'marker'
-  | 'highlighter'
-  | 'calligraphy';
+  | "pen"
+  | "pencil"
+  | "marker"
+  | "highlighter"
+  | "calligraphy";
 
 export type Stroke = {
   points: Point[];
@@ -13,8 +13,8 @@ export type Stroke = {
   width: number;
   eraser?: boolean;
   pressures?: number[];
-  brushType?: BrushType;    // default 'pen'
-  opacity?: number;         // default 1
+  brushType?: BrushType; // default 'pen'
+  opacity?: number; // default 1
 };
 
 export type BrushSettings = {
@@ -22,7 +22,7 @@ export type BrushSettings = {
   width: number;
   pressureMode: PressureMode;
   pressureMin: number;
-  brushType: BrushType;      
+  brushType: BrushType;
 };
 
 export type View = {
@@ -31,9 +31,9 @@ export type View = {
   offsetY: number;
 };
 
-export type PressureMode = 'off' | 'linear' | 'ease';
+export type PressureMode = "off" | "linear" | "ease";
 export type Tool = 'pen' | 'eraser';
-export type Theme = 'light' | 'dark';
+export type Theme = "light" | "dark";
 
 export type Bookmark = {
   id: string;
@@ -42,19 +42,21 @@ export type Bookmark = {
 };
 
 export type ReferenceImage = {
-  id: string;         // IndexedDB key
-  x: number;          // px from left of viewport (DOM coords, not world)
-  y: number;          // px from top
-  width: number;      // px
-  height: number;     // px
-  opacity: number;    // 0–1
+  id: string; // IndexedDB key
+  x: number; // px from left of viewport (DOM coords, not world)
+  y: number; // px from top
+  width: number; // px
+  height: number; // px
+  opacity: number; // 0–1
 };
 
 export type TraceImage = {
-  id: string;         // IndexedDB key
-  worldX: number;     // top-left corner in world coords
+  id: string; // IndexedDB key
+  worldX: number; // top-left corner in world coords
   worldY: number;
-  worldW: number;     // size in world units
+  worldW: number; // size in world units
   worldH: number;
-  opacity: number;    // 0–1
+  opacity: number; // 0–1
 };
+
+ 
