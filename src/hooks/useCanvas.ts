@@ -39,6 +39,7 @@ export function useCanvas(
   trace?: TraceImage | null,
   traceEditing: boolean = false,
   onTraceChange?: (next: TraceImage) => void,
+  options?: { readOnly?: boolean; lockView?: boolean },
 ) {
   const traceImgRef = useRef<HTMLImageElement | null>(null);
   const traceStateRef = useRef<TraceImage | null>(trace ?? null);
@@ -638,19 +639,19 @@ export function useCanvas(
       }
       if (mod && e.code === "Digit0") {
         e.preventDefault();
-        resetZoom();
+        if (!options?.lockView) resetZoom();
       }
       if (mod && e.code === "Digit1") {
         e.preventDefault();
-        fitToDrawing();
+        if (!options?.lockView) fitToDrawing();
       }
       if (mod && (e.code === "Equal" || e.code === "NumpadAdd")) {
         e.preventDefault();
-        zoomBy(1.25);
+        if (!options?.lockView) zoomBy(1.25);
       }
       if (mod && (e.code === "Minus" || e.code === "NumpadSubtract")) {
         e.preventDefault();
-        zoomBy(0.8);
+        if (!options?.lockView) zoomBy(0.8);
       }
       if (mod && e.shiftKey && e.code === "KeyH") {
         e.preventDefault();
@@ -684,6 +685,7 @@ export function useCanvas(
   // --- Pointer handlers ---
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (options?.readOnly) return;
       if (uiState.wheelOpen || uiState.panelOpen) return;
 
       const rect = e.currentTarget.getBoundingClientRect();
@@ -733,9 +735,10 @@ export function useCanvas(
       }
 
       const wantsPan =
-        e.button === 1 ||
-        spaceDownRef.current ||
-        (e.pointerType === "touch" && pointersRef.current.size === 2);
+        !options?.lockView &&
+        (e.button === 1 ||
+          spaceDownRef.current ||
+          (e.pointerType === "touch" && pointersRef.current.size === 2));
 
       if (wantsPan) {
         currentStrokeRef.current = null;
@@ -784,7 +787,7 @@ export function useCanvas(
         render();
       }
     },
-    [render, screenToWorld],
+    [options?.lockView, options?.readOnly, render, screenToWorld],
   );
 
   const handlePointerMove = useCallback(
@@ -930,6 +933,7 @@ export function useCanvas(
     let attachedCanvas: HTMLCanvasElement | null = null;
 
     const onWheel = (e: WheelEvent) => {
+      if (options?.lockView) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
 
@@ -984,7 +988,7 @@ export function useCanvas(
       cancelAnimationFrame(raf);
       attachedCanvas?.removeEventListener("wheel", onWheel);
     };
-  }, [setView, version]);
+  }, [options?.lockView, setView, version]);
 
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
@@ -1027,5 +1031,13 @@ export function useCanvas(
     getCurrentView,
     jumpToView: (view: View) => setView(view),
     applyView,
+    redraw: render,
+    getStrokes: () => strokesRef.current,
+    setStrokes: (s: Stroke[]) => {
+      strokesRef.current = s;
+      currentStrokeRef.current = null;
+      render();
+      bumpVersion();
+    },
   };
 }

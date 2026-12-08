@@ -1,0 +1,638 @@
+import { useEffect, useRef, useState } from 'react';
+import Canvas from '../components/Canvas';
+import Toolbar from '../components/Toolbar';
+import Minimap from '../components/Minimap';
+import GuesserHUD from '../components/GuesserHUD';
+import { useCanvas } from '../hooks/useCanvas';
+import { useGameSession } from '../game/useGameSession';
+import { useRoom } from '../game/useRoom';
+import { useTheme } from '../lib/themeContext';
+import type { BrushSettings, Stroke, Theme, Tool, TraceImage, View } from '../types';
+import { isSoundEnabled, setSoundEnabled, sfx } from '../lib/sound';
+
+type Props = {
+    roomCode: string;
+    playerName: string;
+    onExit: () => void;
+};
+
+const DEFAULT_BRUSH: BrushSettings = {
+    color: '#000000',
+    width: 6,
+    pressureMode: 'ease',
+    pressureMin: 0.2,
+    brushType: 'pen',
+};
+
+export default function PictionaryGame({
+    roomCode,
+    playerName,
+    onExit,
+}: Props) {
+    const theme = useTheme();
+    const dark = theme === 'dark';
+    const inkBorder = dark ? 'border-neutral-700' : 'border-stone-900';
+    const hardShadow = dark
+        ? 'shadow-[5px_5px_0px_#000000]'
+        : 'shadow-[5px_5px_0px_#1c1917]';
+    const hardShadowSm = dark
+        ? 'shadow-[3px_3px_0px_#000000]'
+        : 'shadow-[3px_3px_0px_#1c1917]';
+
+    const dotGridStyle = {
+        backgroundColor: dark ? '#0a0a0a' : '#FFFDF7',
+        backgroundImage: dark
+            ? 'radial-gradient(#262626 1.25px, transparent 1.25px)'
+            : 'radial-gradient(#d6d3d1 1.35px, transparent 1.35px)',
+        backgroundSize: '22px 22px',
+    };
+
+    // --- Refs that useRoom will call ---
+    const setStrokesRef = useRef<(s: Stroke[], v: View) => void>(() => { });
+    const receiveGuessRef = useRef<(playerId: string, text: string) => void>(
+        () => { },
+    );
+    const getSnapshotRef = useRef<
+        (() => { strokes: Stroke[]; view: View } | null) | null
+    >(null);
+
+    // --- Room connection ---
+    const { clientId, role, session, broadcast, setSessionAsDrawer } = useRoom(
+        roomCode,
+        playerName,
+        (strokes, view) => setStrokesRef.current(strokes, view),
+        (playerId, text) => receiveGuessRef.current(playerId, text),
+        () => getSnapshotRef.current?.() ?? null,
+    );
+
+    // --- Canvas state ---
+    const [brush, setBrush] = useState<BrushSettings>(DEFAULT_BRUSH);
+    const [tool, setTool] = useState<Tool>('pen');
+    const [trace] = useState<TraceImage | null>(null);
+    const usedWordsRef = useRef<Set<string>>(new Set());
+
+    const handleToolChange = (t: Tool) => {
+        setTool(t);
+        setBrush((b) => ({ ...b, width: t === 'eraser' ? 48 : 6 }));
+    };
+
+    const {
+        canvasRef,
+        cursorRef,
+        handlePointerDown,
+        handlePointerMove,
+        handlePointerUp,
+        hideCursor,
+        clear,
+        undo,
+        redo,
+        exportPNG,
+        scale,
+        zoomBy,
+        resetZoom,
+        fitToDrawing,
+        version,
+        strokesRef,
+        viewRef,
+        bgRef,
+        jumpTo,
+        getStrokes,
+        setStrokes,
+        applyView,
+        getCurrentView,
+    } = useCanvas(
+        brush,
+        tool,
+        theme as Theme,
+        trace,
+        false,
+        undefined,
+        { readOnly: role !== 'drawer', lockView: role !== 'drawer' },
+    );
+
+    // Bind setStrokes + applyView into the wrapper for incoming strokes.
+    useEffect(() => {
+        setStrokesRef.current = (strokes, view) => {
+            setStrokes(strokes);
+            applyView(view);
+        };
+    }, [setStrokes, applyView]);
+
+    // Snapshot accessor for late-joining guessers.
+    useEffect(() => {
+        getSnapshotRef.current = () => {
+            if (role !== 'drawer') return null;
+            return { strokes: getStrokes(), view: getCurrentView() };
+        };
+    }, [role, getStrokes, getCurrentView]);
+
+    // --- Game session ---
+    const {
+        secondsLeft,
+        startGame,
+        beginDrawing,
+        endRound,
+        nextRound,
+        receiveGuess,
+    } = useGameSession(session, role, setSessionAsDrawer, usedWordsRef);
+
+    // Bind receiveGuess into the wrapper for incoming guesses.
+    useEffect(() => {
+        receiveGuessRef.current = receiveGuess;
+    }, [receiveGuess]);
+
+    // --- Broadcast strokes + view from drawer (throttled) ---
+    const lastBroadcastRef = useRef(0);
+    useEffect(() => {
+        if (role !== 'drawer') return;
+
+        const send = () => {
+            broadcast({
+                type: 'strokes:full',
+                strokes: getStrokes(),
+                view: getCurrentView(),
+            });
+            lastBroadcastRef.current = Date.now();
+        };
+
+        const now = Date.now();
+        const since = now - lastBroadcastRef.current;
+        if (since >= 80) {
+            send();
+        } else {
+            const id = setTimeout(send, 80 - since);
+            return () => clearTimeout(id);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [version, role]);
+
+    // Clear canvas + reset view when a new round begins (drawer only).
+    useEffect(() => {
+        if (!session || session.phase !== 'drawing') return;
+        if (role === 'drawer') {
+            clear();
+            resetZoom();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [session?.roundIndex, session?.phase]);
+
+    // --- Sounds ---
+    const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+    const toggleSound = () => {
+        const next = !soundOn;
+        setSoundOn(next);
+        setSoundEnabled(next);
+        if (next) sfx.pop();
+    };
+
+    useEffect(() => {
+        if (session?.phase === 'drawing') sfx.roundStart();
+    }, [session?.phase, session?.roundIndex]);
+
+    useEffect(() => {
+        if (session?.phase !== 'drawing' || secondsLeft === null) return;
+        if (secondsLeft > 0 && secondsLeft <= 10) sfx.urgentTick();
+    }, [secondsLeft, session?.phase]);
+
+    // --- Loading state ---
+    if (!session || !role) {
+        return (
+            <div
+                style={dotGridStyle}
+                className={`flex min-h-screen items-center justify-center ${dark ? 'text-neutral-100' : 'text-stone-900'
+                    }`}
+            >
+                <div className="text-center">
+                    <p className="text-sm opacity-60">Joining room…</p>
+                    <p className="mt-2 text-2xl font-black tracking-widest">{roomCode}</p>
+                </div>
+            </div>
+        );
+    }
+
+    // ---------- LOBBY ----------
+    if (session.phase === 'lobby') {
+        return (
+            <div
+                style={dotGridStyle}
+                className={`flex min-h-screen flex-col items-center justify-center px-6 py-12 ${dark ? 'text-neutral-100' : 'text-stone-900'
+                    }`}
+            >
+                <div className="w-full max-w-md">
+                    <button
+                        onClick={onExit}
+                        className={`mb-5 text-xs font-black uppercase tracking-wider opacity-60 hover:opacity-100`}
+                    >
+                        ← Leave
+                    </button>
+                    <h1 className="mb-1 text-3xl font-black">Room {roomCode}</h1>
+                    <p className="mb-6 text-sm opacity-60">
+                        {role === 'drawer'
+                            ? "You're the drawer. Share the link!"
+                            : 'Waiting for the drawer to start…'}
+                    </p>
+
+                    <div
+                        className={`mb-4 rounded-2xl border-2 p-4 ${inkBorder} ${dark ? 'bg-neutral-900' : 'bg-white'
+                            }`}
+                    >
+                        <div className="mb-2 text-[10px] font-black uppercase tracking-wider opacity-60">
+                            Share URL
+                        </div>
+                        <div className="flex gap-2">
+                            <input
+                                readOnly
+                                value={location.href}
+                                onFocus={(e) => e.currentTarget.select()}
+                                className={`flex-1 rounded-lg border px-2.5 py-1.5 text-xs ${inkBorder} ${dark
+                                    ? 'bg-neutral-950 text-neutral-400'
+                                    : 'bg-stone-50 text-stone-600'
+                                    }`}
+                            />
+                            <button
+                                onClick={() => navigator.clipboard.writeText(location.href)}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-bold ${dark
+                                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                    }`}
+                            >
+                                Copy
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        className={`mb-6 rounded-2xl border-2 p-4 ${inkBorder} ${dark ? 'bg-neutral-900' : 'bg-white'
+                            }`}
+                    >
+                        <div className="mb-2 text-[10px] font-black uppercase tracking-wider opacity-60">
+                            Players ({session.players.length})
+                        </div>
+                        <ul className="space-y-2">
+                            {session.players.map((p) => (
+                                <li
+                                    key={p.id}
+                                    className="flex items-center justify-between text-sm"
+                                >
+                                    <span className="font-semibold">
+                                        {p.name}
+                                        {p.id === clientId && (
+                                            <span className="ml-1 text-xs opacity-60">(you)</span>
+                                        )}
+                                    </span>
+                                    <span
+                                        className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${p.role === 'drawer'
+                                            ? 'bg-amber-300 text-stone-950'
+                                            : 'bg-sky-200 text-stone-950'
+                                            }`}
+                                    >
+                                        {p.role}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+
+                    {role === 'drawer' ? (
+                        <button
+                            onClick={() => startGame({ totalRounds: 3, difficulty: 'easy' })}
+                            disabled={session.players.length < 2}
+                            className={`w-full rounded-xl border-2 py-3 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${session.players.length < 2
+                                ? 'cursor-not-allowed opacity-40'
+                                : ''
+                                } ${dark
+                                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                }`}
+                        >
+                            {session.players.length < 2 ? 'Waiting for players…' : 'Start Game'}
+                        </button>
+                    ) : (
+                        <div
+                            className={`rounded-xl py-3 text-center text-sm font-bold ${dark
+                                ? 'bg-neutral-800 text-neutral-400'
+                                : 'bg-stone-100 text-stone-500'
+                                }`}
+                        >
+                            Waiting for the drawer…
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    // ---------- IN-GAME ----------
+    const drawer = session.players.find((p) => p.id === session.drawerId);
+    const isReveal = session.phase === 'reveal';
+
+    return (
+        <div className="relative h-screen w-screen overflow-hidden">
+            <Canvas
+                canvasRef={canvasRef}
+                cursorRef={cursorRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerLeave={hideCursor}
+                traceEditing={false}
+            />
+
+            {/* Drawer-only controls */}
+            {role === 'drawer' && !isReveal && (
+                <>
+                    <Toolbar
+                        brush={brush}
+                        tool={tool}
+                        theme={theme as Theme}
+                        scale={scale}
+                        onBrushChange={setBrush}
+                        onToolChange={handleToolChange}
+                        onThemeChange={() => { }}
+                        onClear={clear}
+                        onUndo={undo}
+                        onRedo={redo}
+                        onExport={exportPNG}
+                        onZoomIn={() => zoomBy(1.25)}
+                        onZoomOut={() => zoomBy(0.8)}
+                        onResetZoom={resetZoom}
+                        onFit={fitToDrawing}
+                        bookmarks={[]}
+                        onSaveBookmark={() => { }}
+                        onJumpToBookmark={() => { }}
+                        onDeleteBookmark={() => { }}
+                        trace={null}
+                        onTraceChange={() => { }}
+                        onTraceRemove={() => { }}
+                        hasReference={false}
+                        onAddReference={() => { }}
+                        onAddTrace={() => { }}
+                        brushType={brush.brushType}
+                        onBrushTypeChange={(b) => setBrush({ ...brush, brushType: b })}
+                        traceEditing={false}
+                        onTraceEditingChange={() => { }}
+                        onAddColoringPage={() => { }}
+                        mode="draw"
+                    />
+                    <Minimap
+                        strokesRef={strokesRef}
+                        viewRef={viewRef}
+                        version={version}
+                        scale={scale}
+                        bgRef={bgRef}
+                        onJump={jumpTo}
+                        mainCanvasRef={canvasRef}
+                    />
+                </>
+            )}
+
+            {/* Drawer top bar */}
+            {role === 'drawer' && !isReveal && (
+                <div
+                    className={`fixed left-1/2 top-4 z-10 -translate-x-1/2 rounded-2xl border-2 px-4 py-2 ${inkBorder} ${hardShadowSm} ${dark
+                        ? 'bg-neutral-900/95 text-neutral-100'
+                        : 'bg-[#FFFDF7]/95 text-stone-900'
+                        }`}
+                >
+                    <div className="flex items-center gap-4">
+                        <div className="text-xs">
+                            <div className="font-bold uppercase tracking-wider opacity-65">
+                                Round {session.roundIndex + 1} / {session.totalRounds}
+                            </div>
+                            <div className="text-sm font-black">
+                                {drawer?.name ?? 'You'} is drawing
+                            </div>
+                        </div>
+                        {secondsLeft !== null && (
+                            <>
+                                <div
+                                    className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
+                                        }`}
+                                />
+                                <div
+                                    className={`rounded-xl border-2 px-2.5 py-1 text-base font-black tabular-nums ${inkBorder} ${secondsLeft <= 10
+                                        ? 'bg-rose-400 text-stone-950 animate-pulse'
+                                        : 'bg-amber-300 text-stone-950'
+                                        }`}
+                                >
+                                    {secondsLeft}s
+                                </div>
+                            </>
+                        )}
+                        <div
+                            className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
+                                }`}
+                        />
+                        <button
+                            onClick={() => {
+                                sfx.skip();
+                                endRound('skipped', null);
+                            }}
+                            className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
+                                ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                                : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+                                }`}
+                        >
+                            Skip
+                        </button>
+                        <button
+                            onClick={toggleSound}
+                            className={`rounded-xl border-2 px-2.5 py-1.5 text-xs font-black ${inkBorder} ${hardShadowSm} ${soundOn
+                                ? 'bg-amber-300 text-stone-950'
+                                : dark
+                                    ? 'bg-neutral-800 text-neutral-400'
+                                    : 'bg-stone-100 text-stone-500'
+                                }`}
+                            title="Toggle sound"
+                        >
+                            {soundOn ? '🔊' : '🔇'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Guesser HUD */}
+            {role === 'guesser' && session.phase === 'drawing' && (
+                <GuesserHUD
+                    session={session}
+                    clientId={clientId}
+                    onGuess={(text) => broadcast({ type: 'guess', clientId, text })}
+                    secondsLeft={secondsLeft}
+                />
+            )}
+
+            {/* Reveal overlay — drawer */}
+            {isReveal && role === 'drawer' && (
+                <div
+                    style={dotGridStyle}
+                    className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
+                        }`}
+                >
+                    <div className="w-full max-w-md text-center">
+                        <span
+                            className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} bg-sky-300 text-stone-950`}
+                        >
+                            Round {session.roundIndex + 1} of {session.totalRounds}
+                        </span>
+                        <h2 className="mb-6 text-3xl font-black">Your word is</h2>
+                        <div
+                            className={`mb-6 rounded-3xl border-2 p-8 -rotate-1 ${inkBorder} ${hardShadow} ${dark ? 'bg-neutral-900' : 'bg-white'
+                                }`}
+                        >
+                            <p className="text-4xl font-black uppercase tracking-wide text-amber-500">
+                                {session.currentWord}
+                            </p>
+                        </div>
+                        <p
+                            className={`mb-6 text-sm font-semibold ${dark ? 'text-neutral-300' : 'text-stone-600'
+                                }`}
+                        >
+                            Guessers are waiting. Start drawing!
+                        </p>
+                        <button
+                            onClick={beginDrawing}
+                            className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
+                                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                }`}
+                        >
+                            Got It — Start Drawing ✏️
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Reveal — guesser waiting */}
+            {isReveal && role === 'guesser' && (
+                <div
+                    style={dotGridStyle}
+                    className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
+                        }`}
+                >
+                    <p className="text-sm uppercase tracking-wider opacity-60">
+                        Round {session.roundIndex + 1} of {session.totalRounds}
+                    </p>
+                    <h2 className="mt-2 text-2xl font-black">
+                        {drawer?.name ?? 'The drawer'} is getting ready…
+                    </h2>
+                </div>
+            )}
+
+            {/* Result overlay */}
+            {session.phase === 'result' && (
+                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
+                    <div
+                        className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark
+                            ? 'bg-neutral-900 text-neutral-100'
+                            : 'bg-[#FFFDF7] text-stone-900'
+                            }`}
+                    >
+                        <span
+                            className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${session.roundOutcome === 'guessed'
+                                ? 'bg-emerald-300 text-stone-950'
+                                : 'bg-amber-300 text-stone-950'
+                                }`}
+                        >
+                            {session.roundOutcome === 'guessed' ? 'Nailed It! 🎉' : 'Time Up'}
+                        </span>
+                        <h3 className="text-2xl font-black">
+                            {session.roundOutcome === 'guessed'
+                                ? `${session.players.find((p) => p.id === session.winnerId)
+                                    ?.name ?? 'Someone'
+                                } got it!`
+                                : 'Nobody guessed it'}
+                        </h3>
+                        <p className="mt-2 text-xs font-extrabold uppercase tracking-wider opacity-60">
+                            The word was
+                        </p>
+                        <p className="mb-6 mt-1 text-2xl font-black uppercase tracking-wide text-amber-500">
+                            {session.currentWord}
+                        </p>
+
+                        <div className="mb-6 space-y-2 text-left text-sm">
+                            {[...session.players]
+                                .sort((a, b) => b.score - a.score)
+                                .map((p) => (
+                                    <div
+                                        key={p.id}
+                                        className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${dark ? 'bg-neutral-950' : 'bg-white'
+                                            }`}
+                                    >
+                                        <span className="font-bold">{p.name}</span>
+                                        <span className="rounded-lg border-2 border-stone-900 bg-sky-300 px-2.5 py-0.5 text-xs font-black tabular-nums text-stone-950">
+                                            {p.score}
+                                        </span>
+                                    </div>
+                                ))}
+                        </div>
+
+                        {role === 'drawer' && (
+                            <button
+                                onClick={nextRound}
+                                className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
+                                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                    }`}
+                            >
+                                {session.roundIndex + 1 >= session.totalRounds
+                                    ? 'See Final Scores →'
+                                    : 'Next Round →'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Game over */}
+            {session.phase === 'over' && (
+                <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
+                    <div
+                        className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark
+                            ? 'bg-neutral-900 text-neutral-100'
+                            : 'bg-[#FFFDF7] text-stone-900'
+                            }`}
+                    >
+                        <span className="mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider bg-amber-300 text-stone-950">
+                            🏆 Game Over
+                        </span>
+                        <h3 className="mb-6 text-3xl font-black">Final Scores</h3>
+                        <div className="mb-6 space-y-2 text-left text-sm">
+                            {[...session.players]
+                                .sort((a, b) => b.score - a.score)
+                                .map((p, idx) => (
+                                    <div
+                                        key={p.id}
+                                        className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${idx === 0
+                                            ? dark
+                                                ? 'bg-amber-400/15'
+                                                : 'bg-amber-200/70'
+                                            : dark
+                                                ? 'bg-neutral-950'
+                                                : 'bg-white'
+                                            }`}
+                                    >
+                                        <span className="font-bold">
+                                            <span className="mr-2 opacity-60">#{idx + 1}</span>
+                                            {p.name}
+                                        </span>
+                                        <span className="rounded-lg border-2 border-stone-900 bg-emerald-300 px-2.5 py-0.5 text-xs font-black tabular-nums text-stone-950">
+                                            {p.score}
+                                        </span>
+                                    </div>
+                                ))}
+                        </div>
+                        <button
+                            onClick={onExit}
+                            className={`w-full rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
+                                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                                }`}
+                        >
+                            Back to Home
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

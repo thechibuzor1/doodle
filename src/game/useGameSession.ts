@@ -1,129 +1,185 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Difficulty, PictionarySession, Player } from "./types";
+import type { Difficulty, RoomSession } from "./types";
 import { pickWord } from "./words";
 
+const ROUND_MS = 60_000;
+
 type Setup = {
-  players: Player[];
   totalRounds: number;
   difficulty: Difficulty;
 };
 
-const ROUND_MS = 15_000;
+type GuessEntry = { playerId: string; text: string; correct: boolean };
 
-export function useGameSession() {
-  const [session, setSession] = useState<PictionarySession | null>(null);
-  const [usedWords, setUsedWords] = useState<Set<string>>(new Set());
+export function useGameSession(
+  session: RoomSession | null,
+  role: "drawer" | "guesser" | null,
+  setSessionAsDrawer: (next: RoomSession) => void,
+  usedWordsRef: React.RefObject<Set<string>>,
+) {
   const [now, setNow] = useState(() => Date.now());
+  const [guessHistoryByRound, setGuessHistoryByRound] = useState<
+    Record<number, GuessEntry[]>
+  >({});
+
+  const guessHistory: GuessEntry[] = session
+    ? (guessHistoryByRound[session.roundIndex] ?? [])
+    : [];
 
   const startGame = useCallback(
     (setup: Setup) => {
-      const word = pickWord(setup.difficulty, usedWords);
-      setSession({
-        type: "pictionary",
+      if (!session || role !== "drawer") return;
+      const word = pickWord(
+        setup.difficulty,
+        usedWordsRef.current ?? new Set(),
+      );
+      usedWordsRef.current?.add(word);
+      const next: RoomSession = {
+        ...session,
         phase: "reveal",
-        players: setup.players,
         roundIndex: 0,
         totalRounds: setup.totalRounds,
         difficulty: setup.difficulty,
         currentWord: word,
-        drawerIndex: 0,
         timerEnd: null,
         roundOutcome: null,
-      });
-      setUsedWords((prev) => new Set([...prev, word]));
+        winnerId: null,
+        started: true,
+      };
+      setSessionAsDrawer(next);
     },
-    [usedWords],
+    [session, role, usedWordsRef, setSessionAsDrawer],
   );
 
   const beginDrawing = useCallback(() => {
-    setSession((s) =>
-      s ? { ...s, phase: "drawing", timerEnd: Date.now() + ROUND_MS } : s,
-    );
+    if (!session || role !== "drawer") return;
+    setSessionAsDrawer({
+      ...session,
+      phase: "drawing",
+      timerEnd: Date.now() + ROUND_MS,
+    });
     setNow(Date.now());
-  }, []);
+  }, [session, role, setSessionAsDrawer]);
 
   const endRound = useCallback(
-    (outcome: "guessed" | "skipped" | "revealed") => {
-      setSession((s) => {
-        if (!s) return s;
-        const drawer = s.players[s.drawerIndex];
-        const score = outcome === "guessed" ? 3 : 0;
-        const nextPlayers = s.players.map((p) =>
-          p.id === drawer.id ? { ...p, score: p.score + score } : p,
-        );
-        return {
-          ...s,
-          phase: "result",
-          players: nextPlayers,
-          timerEnd: null,
-          roundOutcome: outcome,
-        };
+    (outcome: "guessed" | "skipped", winnerId: string | null) => {
+      if (!session || role !== "drawer") return;
+
+      const drawer = session.players.find((p) => p.id === session.drawerId);
+      const winner = winnerId
+        ? session.players.find((p) => p.id === winnerId)
+        : null;
+
+      const nextPlayers = session.players.map((p) => {
+        if (winner && p.id === winner.id) return { ...p, score: p.score + 1 };
+        if (outcome === "guessed" && drawer && p.id === drawer.id)
+          return { ...p, score: p.score + 1 };
+        return p;
+      });
+
+      setSessionAsDrawer({
+        ...session,
+        phase: "result",
+        players: nextPlayers,
+        timerEnd: null,
+        roundOutcome: outcome,
+        winnerId,
       });
     },
-    [],
+    [session, role, setSessionAsDrawer],
   );
 
   const nextRound = useCallback(() => {
-    setSession((s) => {
-      if (!s) return s;
-      const isLast = s.roundIndex + 1 >= s.totalRounds;
-      if (isLast) return { ...s, phase: "over" };
+    if (!session || role !== "drawer") return;
+    const isLast = session.roundIndex + 1 >= session.totalRounds;
+    if (isLast) {
+      setSessionAsDrawer({ ...session, phase: "over" });
+      return;
+    }
 
-      const nextIndex = s.roundIndex + 1;
-      const nextDrawer = nextIndex % s.players.length;
-      const word = pickWord(s.difficulty, usedWords);
+    const nextIndex = session.roundIndex + 1;
+    const currentIdx = session.players.findIndex(
+      (p) => p.id === session.drawerId,
+    );
+    const nextPlayer =
+      session.players[(currentIdx + 1) % session.players.length];
 
-      setUsedWords((prev) => new Set([...prev, word]));
-      return {
-        ...s,
-        phase: "reveal",
-        roundIndex: nextIndex,
-        currentWord: word,
-        drawerIndex: nextDrawer,
-        timerEnd: null,
-        roundOutcome: null,
-      };
+    const word = pickWord(
+      session.difficulty,
+      usedWordsRef.current ?? new Set(),
+    );
+    usedWordsRef.current?.add(word);
+
+    const nextPlayers = session.players.map((p) => ({
+      ...p,
+      role: p.id === nextPlayer.id ? ("drawer" as const) : ("guesser" as const),
+    }));
+
+    setSessionAsDrawer({
+      ...session,
+      phase: "reveal",
+      roundIndex: nextIndex,
+      drawerId: nextPlayer.id,
+      currentWord: word,
+      players: nextPlayers,
+      timerEnd: null,
+      roundOutcome: null,
+      winnerId: null,
     });
-  }, [usedWords]);
+  }, [session, role, usedWordsRef, setSessionAsDrawer]);
 
-  const resetGame = useCallback(() => {
-    setSession(null);
-    setUsedWords(new Set());
-  }, []);
-
+  // Tick for guesser display + auto-end for drawer.
   useEffect(() => {
-    if (!session || session.phase !== "drawing" || !session.timerEnd) return;
-
-    const timerEnd = session.timerEnd;
+    const phase = session?.phase;
+    const timerEnd = session?.timerEnd;
+    if (phase !== "drawing" || !timerEnd) return;
 
     const tick = () => {
       const current = Date.now();
       if (current >= timerEnd) {
-        endRound("skipped");
+        if (role === "drawer") endRound("skipped", null);
       } else {
         setNow(current);
       }
     };
 
-    // Initial tick so the first render shows the right value.
     tick();
-
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [session, session?.phase, session?.timerEnd, endRound]);
+  }, [session?.phase, session?.timerEnd, role, endRound]);
 
   const secondsLeft =
     session?.phase === "drawing" && session.timerEnd
       ? Math.max(0, Math.ceil((session.timerEnd - now) / 1000))
       : null;
 
+  const receiveGuess = useCallback(
+    (playerId: string, text: string) => {
+      if (!session || role !== "drawer" || session.phase !== "drawing") return;
+      const normalized = text.trim().toLowerCase();
+      const target = session.currentWord.trim().toLowerCase();
+      const correct = normalized === target;
+
+      setGuessHistoryByRound((prev) => {
+        const round = session.roundIndex;
+        const existing = prev[round] ?? [];
+        return { ...prev, [round]: [...existing, { playerId, text, correct }] };
+      });
+
+      if (correct) {
+        endRound("guessed", playerId);
+      }
+    },
+    [session, role, endRound],
+  );
+
   return {
-    session,
     secondsLeft,
+    guessHistory,
     startGame,
     beginDrawing,
     endRound,
     nextRound,
-    resetGame,
+    receiveGuess,
   };
 }

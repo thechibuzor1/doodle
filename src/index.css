@@ -5,3 +5,9 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
 }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(-50%) translateX(0); }
+  25% { transform: translateX(-50%) translateX(-6px); }
+  75% { transform: translateX(-50%) translateX(6px); }
+}
