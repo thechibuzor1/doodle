@@ -1,11 +1,11 @@
 import type { Stroke } from "../types";
-import type { Bookmark } from '../types';
-import type { ReferenceImage, TraceImage } from '../types';
+import type { Bookmark } from "../types";
+import type { ReferenceImage, TraceImage } from "../types";
 
-const REF_KEY = 'doodle:reference:v1';
-const TRACE_KEY = 'doodle:trace:v1';
+const REF_KEY = "doodle:reference:v1";
+const TRACE_KEY = "doodle:trace:v1";
 
-const BOOKMARKS_KEY = 'doodle:bookmarks:v1';
+const BOOKMARKS_KEY = "doodle:bookmarks:v1";
 
 const KEY = "doodle:strokes:v1";
 
@@ -15,15 +15,11 @@ export function loadStrokes(): Stroke[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-
-    return parsed.map((s: Stroke) => ({
-      ...s,
-      pressures:
-        Array.isArray(s.pressures) && s.pressures.length === s.points.length
-          ? s.pressures
-          : undefined,
-    }));
-    
+    return (parsed as Stroke[]).map((s) => {
+      const c = (s.color || "").toLowerCase();
+      if (c === "#000000" || c === "#ffffff") return { ...s, color: "ink" };
+      return s;
+    });
   } catch {
     return [];
   }
@@ -46,12 +42,12 @@ export function loadBookmarks(): Bookmark[] {
     return parsed.filter(
       (b): b is Bookmark =>
         b &&
-        typeof b.id === 'string' &&
-        typeof b.name === 'string' &&
+        typeof b.id === "string" &&
+        typeof b.name === "string" &&
         b.view &&
-        typeof b.view.scale === 'number' &&
-        typeof b.view.offsetX === 'number' &&
-        typeof b.view.offsetY === 'number'
+        typeof b.view.scale === "number" &&
+        typeof b.view.offsetX === "number" &&
+        typeof b.view.offsetY === "number",
     );
   } catch {
     return [];
@@ -70,24 +66,32 @@ export function loadReference(): ReferenceImage | null {
   try {
     const raw = localStorage.getItem(REF_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 export function saveReference(ref: ReferenceImage | null): void {
   try {
     if (ref) localStorage.setItem(REF_KEY, JSON.stringify(ref));
     else localStorage.removeItem(REF_KEY);
-  } catch { /* empty */ }
+  } catch {
+    /* empty */
+  }
 }
 
 export function loadTrace(): TraceImage | null {
   try {
     const raw = localStorage.getItem(TRACE_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 export function saveTrace(trace: TraceImage | null): void {
   try {
     if (trace) localStorage.setItem(TRACE_KEY, JSON.stringify(trace));
     else localStorage.removeItem(TRACE_KEY);
-  } catch { /* empty */ }
+  } catch {
+    /* empty */
+  }
 }

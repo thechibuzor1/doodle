@@ -8,6 +8,15 @@ import {
   renderCalligraphy,
 } from "./brushes";
 
+function resolveColor(color: string, theme: "light" | "dark"): string {
+  const c = color.toLowerCase();
+  // 'ink' and old literal black both flip with theme.
+  if (c === "ink" || c === "#000000" || c === "#000") {
+    return theme === "light" ? "#000000" : "#ffffff";
+  }
+  return color;
+}
+
 export type DrawOptions = {
   background: string;
   grid: boolean;
@@ -21,6 +30,7 @@ export type DrawOptions = {
   };
   traceOpacity?: number;
   traceEditing?: boolean;
+  theme?: "light" | "dark";
 };
 
 export function drawStrokes(
@@ -121,14 +131,17 @@ export function drawStrokes(
   inkCtx.lineCap = "round";
   inkCtx.lineJoin = "round";
 
+  const theme = options.theme ?? "light";
+
   for (const stroke of strokes) {
     if (stroke.points.length === 0) continue;
+    const strokeColor = resolveColor(stroke.color, theme);
 
     inkCtx.globalCompositeOperation = stroke.eraser
       ? "destination-out"
       : "source-over";
-    inkCtx.strokeStyle = stroke.color;
-    inkCtx.fillStyle = stroke.color;
+    inkCtx.strokeStyle = strokeColor;
+    inkCtx.fillStyle = strokeColor;
 
     if (stroke.eraser) {
       renderPen(inkCtx, stroke);

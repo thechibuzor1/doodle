@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { makeChannelName, getClientId } from "./room";
 import type { Player, RoomMessage, RoomSession } from "./types";
-import type { Stroke, View } from "../types";
+import type { Stroke } from "../types";
 
 const initialState = (
   roomCode: string,
@@ -26,9 +26,9 @@ const initialState = (
 export function useRoom(
   roomCode: string,
   playerName: string,
-  onStrokesReceived?: (strokes: Stroke[], view: View) => void,
+  onStrokesReceived?: (strokes: Stroke[]) => void,
   onGuessReceived?: (playerId: string, text: string) => void,
-  getSnapshot?: () => { strokes: Stroke[]; view: View } | null,
+  getSnapshot?: () => { strokes: Stroke[] } | null,
 ) {
   const [clientId] = useState(() => getClientId());
   const [role, setRole] = useState<"drawer" | "guesser" | null>(null);
@@ -127,7 +127,7 @@ export function useRoom(
 
       if (msg.type === "strokes:full") {
         if (roleRef.current === "guesser") {
-          onStrokesReceivedRef.current?.(msg.strokes, msg.view);
+          onStrokesReceivedRef.current?.(msg.strokes);
         }
         return;
       }
@@ -137,11 +137,7 @@ export function useRoom(
           broadcast({ type: "state", session: sessionRef.current });
           const snap = getSnapshotRef.current?.();
           if (snap) {
-            broadcast({
-              type: "strokes:full",
-              strokes: snap.strokes,
-              view: snap.view,
-            });
+            broadcast({ type: "strokes:full", strokes: snap.strokes });
           }
         }
         return;
@@ -176,16 +172,17 @@ export function useRoom(
   }, [roomCode, clientId, playerName, broadcast]);
 
   const setSessionAsDrawer = useCallback(
-    (next: RoomSession) => {
-      if (roleRef.current !== "drawer") return;
-      setSession(next);
-      // Recompute role: we may no longer be the drawer.
-      setRole(next.drawerId === clientId ? "drawer" : "guesser");
-      broadcast({ type: "state", session: next });
-    },
-    [broadcast, clientId],
-  );
-  
+  (next: RoomSession) => {
+    if (roleRef.current !== "drawer") return;
+    const newRole = next.drawerId === clientId ? "drawer" : "guesser";
+    roleRef.current = newRole;
+    setSession(next);
+    setRole(newRole);
+    broadcast({ type: "state", session: next });
+  },
+  [broadcast, clientId],
+);
+
   return {
     clientId,
     role,

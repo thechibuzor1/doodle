@@ -32,6 +32,15 @@ type DragPanState = {
   offsetY: number;
 };
 
+export type CanvasOptions = {
+  readOnly?: boolean;
+  /** When all four are set, pan/zoom are disabled and the view is locked to fit this world rect. */
+  drawRegionX?: number;
+  drawRegionY?: number;
+  drawRegionW?: number;
+  drawRegionH?: number;
+};
+
 export function useCanvas(
   brush: BrushSettings,
   tool: Tool,
@@ -39,7 +48,7 @@ export function useCanvas(
   trace?: TraceImage | null,
   traceEditing: boolean = false,
   onTraceChange?: (next: TraceImage) => void,
-  options?: { readOnly?: boolean; lockView?: boolean },
+  options?: CanvasOptions,
 ) {
   const traceImgRef = useRef<HTMLImageElement | null>(null);
   const traceStateRef = useRef<TraceImage | null>(trace ?? null);
@@ -98,6 +107,13 @@ export function useCanvas(
 
   const penDetectedRef = useRef(false);
 
+  // Whether the view is locked to a fixed draw region.
+  const locked =
+    options?.drawRegionX !== undefined &&
+    options?.drawRegionY !== undefined &&
+    options?.drawRegionW !== undefined &&
+    options?.drawRegionH !== undefined;
+
   const hideCursor = () => {
     if (cursorRef.current) cursorRef.current.style.opacity = "0";
   };
@@ -117,6 +133,13 @@ export function useCanvas(
     const isEraser = toolRef.current === "eraser";
     const sizeOnScreen = Math.max(4, width * scale);
 
+    const inkColor =
+      brushRef.current.color === "ink"
+        ? themeRef.current === "dark"
+          ? "#ffffff"
+          : "#000000"
+        : brushRef.current.color;
+
     el.style.opacity = "1";
     el.style.width = `${sizeOnScreen}px`;
     el.style.height = `${sizeOnScreen}px`;
@@ -125,10 +148,8 @@ export function useCanvas(
       ? themeRef.current === "dark"
         ? "#9ca3af"
         : "#6b7280"
-      : brushRef.current.color;
-    el.style.background = isEraser
-      ? "transparent"
-      : `${brushRef.current.color}22`;
+      : inkColor;
+    el.style.background = isEraser ? "transparent" : `${inkColor}22`;
     el.style.borderStyle = isEraser ? "dashed" : "solid";
   }, []);
 
@@ -148,6 +169,7 @@ export function useCanvas(
     drawStrokes(ctx, all, dpr, viewRef.current, {
       background: bgRef.current,
       grid: true,
+      theme: themeRef.current,
       gridColor: themeRef.current === "dark" ? "#3a3a3a" : "#d1d5db",
       traceImage: drawImage,
       traceRect: traceStateRef.current
@@ -262,8 +284,61 @@ export function useCanvas(
     [clampView, render, updateCursor, bumpVersion],
   );
 
+  // If drawRegion is set, lock the view to fit it. Re-fit on resize.
+  useEffect(() => {
+    if (!locked) return;
+
+    const fit = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      if (canvas.width === 0 || canvas.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.width / dpr;
+      const cssH = canvas.height / dpr;
+      const w = options!.drawRegionW!;
+      const h = options!.drawRegionH!;
+      const x = options!.drawRegionX!;
+      const y = options!.drawRegionY!;
+      const fitScale = Math.min(cssW / w, cssH / h);
+      const offsetX = cssW / 2 - (x + w / 2) * fitScale;
+      const offsetY = cssH / 2 - (y + h / 2) * fitScale;
+      viewRef.current = { scale: fitScale, offsetX, offsetY };
+      setScaleState(fitScale);
+      render();
+      bumpVersion();
+    };
+
+    fit();
+    // Retry until the canvas is sized (it may not exist yet on first mount).
+    let raf = 0;
+    const retry = () => {
+      const canvas = canvasRef.current;
+      if (!canvas || canvas.width === 0) {
+        raf = requestAnimationFrame(retry);
+        return;
+      }
+      fit();
+    };
+    retry();
+
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    locked,
+    options?.drawRegionX,
+    options?.drawRegionY,
+    options?.drawRegionW,
+    options?.drawRegionH,
+  ]);
+
   const jumpTo = useCallback(
     (worldX: number, worldY: number) => {
+      if (locked) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const dpr = window.devicePixelRatio || 1;
@@ -277,7 +352,7 @@ export function useCanvas(
         offsetY: cssH / 2 - worldY * scale,
       });
     },
-    [setView],
+    [setView, locked],
   );
 
   // Theme effect
@@ -452,6 +527,7 @@ export function useCanvas(
       background: bgRef.current,
       grid: false,
       gridColor: "",
+      theme: themeRef.current,
       traceImage: includeTrace ? drawImage : undefined,
       traceRect:
         includeTrace && trace
@@ -470,6 +546,7 @@ export function useCanvas(
 
   const zoomBy = useCallback(
     (factor: number) => {
+      if (locked) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const cssW = canvas.width / (window.devicePixelRatio || 1);
@@ -490,10 +567,11 @@ export function useCanvas(
         offsetY: sy - anchorWorld.y * newScale,
       });
     },
-    [setView],
+    [setView, locked],
   );
 
   const resetZoom = useCallback(() => {
+    if (locked) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
@@ -526,9 +604,10 @@ export function useCanvas(
       offsetX: cssW / 2 - cx,
       offsetY: cssH / 2 - cy,
     });
-  }, [setView]);
+  }, [setView, locked]);
 
   const fitToDrawing = useCallback(() => {
+    if (locked) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (strokesRef.current.length === 0) {
@@ -568,9 +647,10 @@ export function useCanvas(
       offsetX: cssW / 2 - cx * newScale,
       offsetY: cssH / 2 - cy * newScale,
     });
-  }, [resetZoom, setView]);
+  }, [resetZoom, setView, locked]);
 
   const recenterOnDrawing = useCallback(() => {
+    if (locked) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
@@ -608,7 +688,7 @@ export function useCanvas(
       offsetX: cssW / 2 - cx * scale,
       offsetY: cssH / 2 - cy * scale,
     });
-  }, [setView]);
+  }, [setView, locked]);
 
   const applyView = useCallback(
     (next: View) => {
@@ -624,7 +704,7 @@ export function useCanvas(
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !e.repeat) {
+      if (e.code === "Space" && !e.repeat && !locked) {
         spaceDownRef.current = true;
         if (canvasRef.current) canvasRef.current.style.cursor = "grab";
       }
@@ -639,23 +719,27 @@ export function useCanvas(
       }
       if (mod && e.code === "Digit0") {
         e.preventDefault();
-        if (!options?.lockView) resetZoom();
+        if (!locked) resetZoom();
+        return;
       }
       if (mod && e.code === "Digit1") {
         e.preventDefault();
-        if (!options?.lockView) fitToDrawing();
+        if (!locked) fitToDrawing();
+        return;
       }
       if (mod && (e.code === "Equal" || e.code === "NumpadAdd")) {
         e.preventDefault();
-        if (!options?.lockView) zoomBy(1.25);
+        if (!locked) zoomBy(1.25);
+        return;
       }
       if (mod && (e.code === "Minus" || e.code === "NumpadSubtract")) {
         e.preventDefault();
-        if (!options?.lockView) zoomBy(0.8);
+        if (!locked) zoomBy(0.8);
+        return;
       }
       if (mod && e.shiftKey && e.code === "KeyH") {
         e.preventDefault();
-        recenterOnDrawing();
+        if (!locked) recenterOnDrawing();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -671,7 +755,7 @@ export function useCanvas(
       window.removeEventListener("keyup", onKeyUp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [locked]);
 
   useEffect(() => {
     updateCursor();
@@ -735,7 +819,7 @@ export function useCanvas(
       }
 
       const wantsPan =
-        !options?.lockView &&
+        !locked &&
         (e.button === 1 ||
           spaceDownRef.current ||
           (e.pointerType === "touch" && pointersRef.current.size === 2));
@@ -774,10 +858,14 @@ export function useCanvas(
         const initialPressure = usePressure
           ? pressureToWidth(e.pressure, pressureMode, pressureMin)
           : 1;
+          
+        const rawColor = isEraser ? "#000000" : color;
+        const strokeColor =
+          rawColor === "#000000" || rawColor === "#ffffff" ? "ink" : rawColor;
 
         currentStrokeRef.current = {
           points: [world],
-          color: isEraser ? "#000000" : color,
+          color: strokeColor,
           width,
           eraser: isEraser,
           pressures: usePressure ? [initialPressure] : undefined,
@@ -787,7 +875,7 @@ export function useCanvas(
         render();
       }
     },
-    [options?.lockView, options?.readOnly, render, screenToWorld],
+    [render, screenToWorld, locked, options?.readOnly],
   );
 
   const handlePointerMove = useCallback(
@@ -827,7 +915,7 @@ export function useCanvas(
         return;
       }
 
-      if (pointersRef.current.size === 2 && pinchRef.current) {
+      if (pointersRef.current.size === 2 && pinchRef.current && !locked) {
         const [a, b] = [...pointersRef.current.values()];
         const distance = Math.hypot(b.x - a.x, b.y - a.y);
         const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -848,7 +936,7 @@ export function useCanvas(
         return;
       }
 
-      if (dragPanRef.current) {
+      if (dragPanRef.current && !locked) {
         const dx = screenPoint.x - dragPanRef.current.startScreen.x;
         const dy = screenPoint.y - dragPanRef.current.startScreen.y;
         setView({
@@ -892,7 +980,7 @@ export function useCanvas(
         if (added) render();
       }
     },
-    [render, screenToWorld, setView, updateCursor],
+    [render, screenToWorld, setView, updateCursor, locked],
   );
 
   const handlePointerUp = useCallback(
@@ -928,12 +1016,12 @@ export function useCanvas(
 
   // Wheel
   useEffect(() => {
+    if (locked) return;
     let cancelled = false;
     let raf = 0;
     let attachedCanvas: HTMLCanvasElement | null = null;
 
     const onWheel = (e: WheelEvent) => {
-      if (options?.lockView) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
 
@@ -988,7 +1076,7 @@ export function useCanvas(
       cancelAnimationFrame(raf);
       attachedCanvas?.removeEventListener("wheel", onWheel);
     };
-  }, [options?.lockView, setView, version]);
+  }, [setView, version, locked]);
 
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
@@ -1031,13 +1119,19 @@ export function useCanvas(
     getCurrentView,
     jumpToView: (view: View) => setView(view),
     applyView,
-    redraw: render,
+    locked,
     getStrokes: () => strokesRef.current,
     setStrokes: (s: Stroke[]) => {
-      strokesRef.current = s;
+      strokesRef.current = s.map((stroke) => {
+        const c = (stroke.color || "").toLowerCase();
+        if (c === "#000000" || c === "#ffffff")
+          return { ...stroke, color: "ink" };
+        return stroke;
+      });
       currentStrokeRef.current = null;
       render();
       bumpVersion();
     },
+    redraw: render,
   };
 }

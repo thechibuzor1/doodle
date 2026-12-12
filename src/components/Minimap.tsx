@@ -125,6 +125,7 @@ export default function Minimap({
         drawStrokes(ctx, strokes, dpr, mapView, {
             background: bgRef.current ?? (dark ? '#0a0a0a' : '#FFFDF7'),
             grid: false,
+            theme,
             gridColor: '',
         });
 
@@ -198,11 +199,10 @@ export default function Minimap({
         return (
             <button
                 onClick={() => setCollapsed(false)}
-                className={`fixed bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-2xl border-2 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${
-                    dark
+                className={`fixed bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-2xl border-2 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
                         ? 'bg-neutral-900 text-amber-300 hover:bg-neutral-800'
                         : 'bg-[#FFFDF7] text-stone-900 hover:bg-amber-100'
-                }`}
+                    }`}
                 title="Show minimap"
                 aria-label="Show minimap"
             >
@@ -228,11 +228,10 @@ export default function Minimap({
                 {/* Collapse button */}
                 <button
                     onClick={() => setCollapsed(true)}
-                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 opacity-100 transition-all md:opacity-0 md:group-hover:opacity-100 ${inkBorder} ${
-                        dark
+                    className={`absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 opacity-100 transition-all md:opacity-0 md:group-hover:opacity-100 ${inkBorder} ${dark
                             ? 'bg-neutral-900/90 text-neutral-200 hover:bg-amber-400 hover:text-stone-950'
                             : 'bg-[#FFFDF7]/90 text-stone-800 hover:bg-amber-300 hover:text-stone-950'
-                    }`}
+                        }`}
                     title="Hide minimap"
                     aria-label="Hide minimap"
                 >

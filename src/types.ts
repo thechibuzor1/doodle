@@ -9,7 +9,7 @@ export type BrushType =
 
 export type Stroke = {
   points: Point[];
-  color: string;
+  color: string | 'ink'
   width: number;
   eraser?: boolean;
   pressures?: number[];
@@ -18,7 +18,7 @@ export type Stroke = {
 };
 
 export type BrushSettings = {
-  color: string;
+  color: string | 'ink';
   width: number;
   pressureMode: PressureMode;
   pressureMin: number;
