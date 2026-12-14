@@ -15,7 +15,7 @@ const initialState = (
   drawerId: clientId,
   players: [{ id: clientId, name, role: "drawer", score: 0, connected: true }],
   roundIndex: 0,
-  totalRounds: 3,
+  totalRounds: 2,
   difficulty: "easy",
   currentWord: "",
   timerEnd: null,
@@ -45,7 +45,6 @@ export function useRoom(
     getSnapshotRef.current = getSnapshot;
   }, [getSnapshot]);
 
-  // Callbacks live in refs so the channel effect never goes stale.
   const onStrokesReceivedRef = useRef(onStrokesReceived);
   const onGuessReceivedRef = useRef(onGuessReceived);
   useEffect(() => {
@@ -62,6 +61,7 @@ export function useRoom(
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
+
   const broadcast = useCallback((msg: RoomMessage) => {
     channelRef.current?.send(msg);
   }, []);
@@ -72,13 +72,67 @@ export function useRoom(
 
     let gotState = false;
 
+    const applyRemoteSession = (remote: RoomSession) => {
+      gotState = true;
+      const nextRole = remote.drawerId === clientId ? "drawer" : "guesser";
+      roleRef.current = nextRole;
+      sessionRef.current = remote;
+      setSession(remote);
+      setRole(nextRole);
+
+      // If we are a guesser and not yet listed in remote.players, announce join now.
+      if (
+        nextRole === "guesser" &&
+        !remote.players.some((p) => p.id === clientId)
+      ) {
+        transport.send({ type: "join", clientId, name: playerName });
+      }
+    };
+
     const onMessage = (data: unknown) => {
       const msg = data as RoomMessage;
 
       if (msg.type === "state") {
-        gotState = true;
-        setSession(msg.session);
-        setRole(msg.session.drawerId === clientId ? "drawer" : "guesser");
+        const local = sessionRef.current;
+
+        // Tie-breaker: both devices bootstrapped locally before WS finished connecting.
+        if (
+          local &&
+          !local.started &&
+          !msg.session.started &&
+          local.drawerId === clientId &&
+          msg.session.drawerId !== clientId
+        ) {
+          if (clientId < msg.session.drawerId) {
+            // We win host election: merge the peer into our lobby and re-broadcast.
+            const peer = msg.session.players.find(
+              (p) => p.id === msg.session.drawerId,
+            );
+            if (peer && !local.players.some((p) => p.id === peer.id)) {
+              const mergedPlayers: Player[] = [
+                ...local.players,
+                { ...peer, role: "guesser", connected: true },
+              ];
+              const next: RoomSession = {
+                ...local,
+                players: mergedPlayers,
+                totalRounds: Math.max(
+                  2,
+                  mergedPlayers.length * (local.turnsPerPlayer ?? 2),
+                ),
+              };
+              sessionRef.current = next;
+              setSession(next);
+              transport.send({ type: "state", session: next });
+            } else {
+              transport.send({ type: "state", session: local });
+            }
+            return;
+          }
+          // Otherwise, remote drawerId wins — accept remote state and join it.
+        }
+
+        applyRemoteSession(msg.session);
         return;
       }
 
@@ -86,7 +140,11 @@ export function useRoom(
         if (roleRef.current === "drawer" && sessionRef.current) {
           setSession((s) => {
             if (!s) return s;
-            if (s.players.some((p) => p.id === msg.clientId)) return s;
+            if (s.players.some((p) => p.id === msg.clientId)) {
+              // Re-broadcast current state in case the joiner missed it.
+              transport.send({ type: "state", session: s });
+              return s;
+            }
             const newPlayers: Player[] = [
               ...s.players,
               {
@@ -97,8 +155,15 @@ export function useRoom(
                 connected: true,
               },
             ];
-            const next = { ...s, players: newPlayers };
-            broadcast({ type: "state", session: next });
+            const next: RoomSession = {
+              ...s,
+              players: newPlayers,
+              totalRounds: s.started
+                ? s.totalRounds
+                : Math.max(2, newPlayers.length * (s.turnsPerPlayer ?? 2)),
+            };
+            sessionRef.current = next;
+            transport.send({ type: "state", session: next });
             return next;
           });
         }
@@ -109,11 +174,16 @@ export function useRoom(
         if (roleRef.current === "drawer") {
           setSession((s) => {
             if (!s) return s;
-            const next = {
+            const remaining = s.players.filter((p) => p.id !== msg.clientId);
+            const next: RoomSession = {
               ...s,
-              players: s.players.filter((p) => p.id !== msg.clientId),
+              players: remaining,
+              totalRounds: s.started
+                ? s.totalRounds
+                : Math.max(2, remaining.length * (s.turnsPerPlayer ?? 2)),
             };
-            broadcast({ type: "state", session: next });
+            sessionRef.current = next;
+            transport.send({ type: "state", session: next });
             return next;
           });
         }
@@ -136,10 +206,10 @@ export function useRoom(
 
       if (msg.type === "requestState") {
         if (roleRef.current === "drawer" && sessionRef.current) {
-          broadcast({ type: "state", session: sessionRef.current });
+          transport.send({ type: "state", session: sessionRef.current });
           const snap = getSnapshotRef.current?.();
           if (snap) {
-            broadcast({ type: "strokes:full", strokes: snap.strokes });
+            transport.send({ type: "strokes:full", strokes: snap.strokes });
           }
         }
         return;
@@ -148,36 +218,37 @@ export function useRoom(
 
     const unsub = transport.onMessage(onMessage);
 
+    // Queued by createTransport until ws.open fires:
+    transport.send({ type: "requestState", clientId });
+    transport.send({ type: "join", clientId, name: playerName });
+
+    // Give hosted WebSocket time to connect and receive state before bootstrapping locally.
     const bootstrapTimer = window.setTimeout(() => {
-      if (!gotState) {
+      if (!gotState && !sessionRef.current) {
         const init = initialState(roomCode, clientId, playerName);
+        roleRef.current = "drawer";
+        sessionRef.current = init;
         setSession(init);
         setRole("drawer");
-        broadcast({ type: "state", session: init });
-      } else {
-        broadcast({ type: "requestState", clientId });
+        transport.send({ type: "state", session: init });
       }
-    }, 100);
-
-    const joinTimer = window.setTimeout(() => {
-      broadcast({ type: "join", clientId, name: playerName });
-    }, 250);
+    }, 600);
 
     return () => {
       window.clearTimeout(bootstrapTimer);
-      window.clearTimeout(joinTimer);
       unsub();
-      broadcast({ type: "leave", clientId });
+      transport.send({ type: "leave", clientId });
       transport.close();
       channelRef.current = null;
     };
-  }, [roomCode, clientId, playerName, broadcast]);
+  }, [roomCode, clientId, playerName]);
 
   const setSessionAsDrawer = useCallback(
     (next: RoomSession) => {
       if (roleRef.current !== "drawer") return;
       const newRole = next.drawerId === clientId ? "drawer" : "guesser";
       roleRef.current = newRole;
+      sessionRef.current = next;
       setSession(next);
       setRole(newRole);
       broadcast({ type: "state", session: next });
