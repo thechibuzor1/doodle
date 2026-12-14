@@ -932,7 +932,7 @@ export function useCanvas(
         render();
       }
     },
-    [render, screenToWorld, locked, options?.readOnly],
+    [render, screenToWorld, locked],
   );
 
   const handlePointerMove = useCallback(
