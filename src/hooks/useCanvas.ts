@@ -285,32 +285,75 @@ export function useCanvas(
   );
 
   // If drawRegion is set, lock the view to fit it. Re-fit on resize.
+  // If drawRegion is set, lock the view to fit it. Re-fit on resize and stroke updates.
   useEffect(() => {
     if (!locked) return;
 
     const fit = () => {
       const canvas = canvasRef.current;
-      if (!canvas) return;
-      if (canvas.width === 0 || canvas.height === 0) return;
+      if (!canvas || canvas.width === 0 || canvas.height === 0) return;
 
       const dpr = window.devicePixelRatio || 1;
       const cssW = canvas.width / dpr;
       const cssH = canvas.height / dpr;
-      const w = options!.drawRegionW!;
-      const h = options!.drawRegionH!;
-      const x = options!.drawRegionX!;
-      const y = options!.drawRegionY!;
-      const fitScale = Math.min(cssW / w, cssH / h);
-      const offsetX = cssW / 2 - (x + w / 2) * fitScale;
-      const offsetY = cssH / 2 - (y + h / 2) * fitScale;
+
+      const padX = cssW < 640 ? 16 : 36;
+      const padTop = 76;
+      const padBottom = options?.readOnly ? 84 : 28;
+      const availW = Math.max(120, cssW - padX * 2);
+      const availH = Math.max(120, cssH - padTop - padBottom);
+
+      const regX = options!.drawRegionX!;
+      const regY = options!.drawRegionY!;
+      const regW = options!.drawRegionW!;
+      const regH = options!.drawRegionH!;
+
+      let minX = regX;
+      let minY = regY;
+      let maxX = regX + regW;
+      let maxY = regY + regH;
+
+      // For read-only guesser views, frame around active strokes once drawn
+      // while keeping at least half the draw region for context.
+      if (options?.readOnly && strokesRef.current.length > 0) {
+        let sMinX = Infinity,
+          sMinY = Infinity,
+          sMaxX = -Infinity,
+          sMaxY = -Infinity;
+        for (const stroke of strokesRef.current) {
+          for (const p of stroke.points) {
+            if (p.x < sMinX) sMinX = p.x;
+            if (p.y < sMinY) sMinY = p.y;
+            if (p.x > sMaxX) sMaxX = p.x;
+            if (p.y > sMaxY) sMaxY = p.y;
+          }
+        }
+        if (Number.isFinite(sMinX)) {
+          const margin = 120;
+          const boxW = Math.max(regW * 0.5, sMaxX - sMinX + margin * 2);
+          const boxH = Math.max(regH * 0.5, sMaxY - sMinY + margin * 2);
+          const cx = (sMinX + sMaxX) / 2;
+          const cy = (sMinY + sMaxY) / 2;
+          minX = cx - boxW / 2;
+          minY = cy - boxH / 2;
+          maxX = cx + boxW / 2;
+          maxY = cy + boxH / 2;
+        }
+      }
+
+      const w = Math.max(1, maxX - minX);
+      const h = Math.max(1, maxY - minY);
+      const fitScale = Math.min(availW / w, availH / h);
+      const offsetX = padX + availW / 2 - ((minX + maxX) / 2) * fitScale;
+      const offsetY = padTop + availH / 2 - ((minY + maxY) / 2) * fitScale;
+
       viewRef.current = { scale: fitScale, offsetX, offsetY };
       setScaleState(fitScale);
       render();
-      bumpVersion();
     };
 
     fit();
-    // Retry until the canvas is sized (it may not exist yet on first mount).
+
     let raf = 0;
     const retry = () => {
       const canvas = canvasRef.current;
@@ -322,9 +365,17 @@ export function useCanvas(
     };
     retry();
 
+    const canvasEl = canvasRef.current;
+    const ro =
+      typeof ResizeObserver !== "undefined" && canvasEl
+        ? new ResizeObserver(() => fit())
+        : null;
+    if (ro && canvasEl) ro.observe(canvasEl);
+
     window.addEventListener("resize", fit);
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       window.removeEventListener("resize", fit);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -334,6 +385,8 @@ export function useCanvas(
     options?.drawRegionY,
     options?.drawRegionW,
     options?.drawRegionH,
+    version,
+    render,
   ]);
 
   const jumpTo = useCallback(
@@ -858,7 +911,7 @@ export function useCanvas(
         const initialPressure = usePressure
           ? pressureToWidth(e.pressure, pressureMode, pressureMin)
           : 1;
-          
+
         const rawColor = isEraser ? "#000000" : color;
         const strokeColor =
           rawColor === "#000000" || rawColor === "#ffffff" ? "ink" : rawColor;

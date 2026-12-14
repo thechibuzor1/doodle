@@ -3,10 +3,12 @@ import type { Difficulty, RoomSession } from "./types";
 import { pickWord } from "./words";
 
 const ROUND_MS = 60_000;
+const DEFAULT_TURNS_PER_PLAYER = 2;
 
 type Setup = {
-  totalRounds: number;
   difficulty: Difficulty;
+  turnsPerPlayer?: number;
+  totalRounds?: number;
 };
 
 type GuessEntry = { playerId: string; text: string; correct: boolean };
@@ -34,11 +36,17 @@ export function useGameSession(
         usedWordsRef.current ?? new Set(),
       );
       usedWordsRef.current?.add(word);
+
+      const turnsPerPlayer = setup.turnsPerPlayer ?? DEFAULT_TURNS_PER_PLAYER;
+      const totalRounds =
+        setup.totalRounds ??
+        Math.max(2, session.players.length * turnsPerPlayer);
+
       const next: RoomSession = {
         ...session,
         phase: "reveal",
         roundIndex: 0,
-        totalRounds: setup.totalRounds,
+        totalRounds,
         difficulty: setup.difficulty,
         currentWord: word,
         timerEnd: null,
@@ -101,8 +109,9 @@ export function useGameSession(
     const currentIdx = session.players.findIndex(
       (p) => p.id === session.drawerId,
     );
+    const safeIdx = currentIdx >= 0 ? currentIdx : 0;
     const nextPlayer =
-      session.players[(currentIdx + 1) % session.players.length];
+      session.players[(safeIdx + 1) % session.players.length];
 
     const word = pickWord(
       session.difficulty,

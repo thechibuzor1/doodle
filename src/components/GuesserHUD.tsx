@@ -66,47 +66,59 @@ export default function GuesserHUD({
   };
 
   const sorted = [...session.players].sort((a, b) => b.score - a.score);
+  const me = session.players.find((p) => p.id === clientId);
 
   return (
     <>
-      {/* Top bar: round + timer + sound toggle */}
+      {/* Top bar: round + mobile score pill + timer + sound toggle */}
       <div
-        className={`fixed left-1/2 top-3 z-10 w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 rounded-xl border-2 px-3 py-1.5 ${inkBorder} ${hardShadowSm} ${
-          dark
-            ? 'bg-neutral-900/95 text-neutral-100'
-            : 'bg-[#FFFDF7]/95 text-stone-900'
-        }`}
+        className={`fixed left-1/2 top-14 z-20 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl border-2 px-3 py-1.5 sm:top-3 sm:w-[calc(100%-1.5rem)] ${inkBorder} ${hardShadowSm} ${dark
+          ? 'bg-neutral-900/95 text-neutral-100'
+          : 'bg-[#FFFDF7]/95 text-stone-900'
+          }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-[10px] font-bold uppercase tracking-wider opacity-60">
               Round {session.roundIndex + 1} / {session.totalRounds}
             </div>
-            <div className="text-xs font-black">Guessing</div>
+            <div className="truncate text-xs font-black">Guessing</div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {me && (
+              <div
+                className={`rounded-lg border-2 px-2 py-0.5 text-xs font-black tabular-nums ${inkBorder} ${dark
+                  ? 'bg-sky-400/20 text-sky-300'
+                  : 'bg-sky-200 text-stone-950'
+                  }`}
+                title="Your score"
+              >
+                {me.score} pts
+              </div>
+            )}
+
             {secondsLeft !== null && (
               <div
-                className={`shrink-0 rounded-lg border-2 px-2 py-0.5 text-sm font-black tabular-nums ${inkBorder} ${
-                  secondsLeft <= 10
-                    ? 'bg-rose-400 text-stone-950 animate-pulse'
-                    : 'bg-amber-300 text-stone-950'
-                }`}
+                className={`shrink-0 rounded-lg border-2 px-2 py-0.5 text-sm font-black tabular-nums ${inkBorder} ${secondsLeft <= 10
+                  ? 'bg-rose-400 text-stone-950 animate-pulse'
+                  : 'bg-amber-300 text-stone-950'
+                  }`}
               >
                 {secondsLeft}s
               </div>
             )}
+
             {onToggleSound && (
               <button
                 type="button"
                 onClick={onToggleSound}
-                className={`shrink-0 rounded-lg border-2 px-2 py-1 text-xs font-black transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${
-                  soundOn
-                    ? 'bg-amber-300 text-stone-950'
-                    : dark
-                      ? 'bg-neutral-800 text-neutral-400'
-                      : 'bg-stone-100 text-stone-500'
-                }`}
+                className={`shrink-0 rounded-lg border-2 px-2 py-1 text-xs font-black transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${soundOn
+                  ? 'bg-amber-300 text-stone-950'
+                  : dark
+                    ? 'bg-neutral-800 text-neutral-400'
+                    : 'bg-stone-100 text-stone-500'
+                  }`}
                 title={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
                 aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
               >
@@ -117,40 +129,54 @@ export default function GuesserHUD({
         </div>
       </div>
 
-      {/* Scoreboard: collapsible on small, always on md+ */}
+      {/* Scoreboard: always visible on md+, scrollable for long player lists */}
       <div
-        className={`fixed right-3 top-20 z-10 hidden w-44 rounded-xl border-2 p-2.5 md:block ${inkBorder} ${hardShadowSm} ${
-          dark
+        className={`fixed right-3 top-24 z-10 hidden max-h-[calc(100dvh-13rem)] w-48 overflow-y-auto overscroll-contain rounded-xl border-2 px-2.5 pb-2.5 ${inkBorder} ${hardShadowSm} md:block ${dark
             ? 'bg-neutral-900/95 text-neutral-100'
             : 'bg-[#FFFDF7]/95 text-stone-900'
-        }`}
+          }`}
       >
-        <div className="mb-1.5 text-[10px] font-black uppercase tracking-wider opacity-60">
-          Scores
+        <div
+          className={`sticky top-0 z-10 mb-1.5 flex items-center justify-between pt-2.5 pb-1 text-[10px] font-black uppercase tracking-wider opacity-75 ${dark ? 'bg-neutral-900/95' : 'bg-[#FFFDF7]/95'
+            }`}
+        >
+          <span>Scores</span>
+          <span className="tabular-nums opacity-70">({sorted.length})</span>
         </div>
-        <ul className="space-y-0.5">
-          {sorted.map((p) => (
-            <li key={p.id} className="flex justify-between text-xs">
-              <span
-                className={`truncate font-semibold ${
-                  p.id === clientId ? 'text-amber-500' : ''
-                }`}
+        <ul className="space-y-1">
+          {sorted.map((p, idx) => {
+            const isMe = p.id === clientId;
+            return (
+              <li
+                key={p.id}
+                className={`flex items-center justify-between rounded-lg px-1.5 py-0.5 text-xs ${isMe
+                    ? dark
+                      ? 'bg-amber-400/15 text-amber-300'
+                      : 'bg-amber-200/80 text-stone-950'
+                    : ''
+                  }`}
               >
-                {p.name}
-                {p.id === session.drawerId && ' ✏️'}
-              </span>
-              <span className="ml-2 tabular-nums font-black">{p.score}</span>
-            </li>
-          ))}
+                <span className="min-w-0 truncate font-semibold">
+                  <span className="mr-1 text-[10px] tabular-nums opacity-55">
+                    #{idx + 1}
+                  </span>
+                  <span className={isMe ? 'font-black' : ''}>{p.name}</span>
+                  {p.id === session.drawerId && ' ✏️'}
+                </span>
+                <span className="ml-2 shrink-0 tabular-nums font-black">
+                  {p.score}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </div>
 
       {/* Guess input */}
       {session.phase === 'drawing' && (
         <div
-          className={`fixed bottom-3 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl border-2 p-2 ${inkBorder} ${hardShadowSm} ${
-            dark ? 'bg-neutral-900/95' : 'bg-[#FFFDF7]/95'
-          }`}
+          className={`fixed bottom-3 left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl border-2 p-2 ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95' : 'bg-[#FFFDF7]/95'
+            }`}
         >
           <style>{`
             @keyframes guessShake {
@@ -176,24 +202,21 @@ export default function GuesserHUD({
               }}
               placeholder="Your guess…"
               autoFocus
-              className={`min-w-0 flex-1 rounded-lg border-2 px-2.5 py-1.5 text-sm font-semibold outline-none transition-colors ${
-                shaking
-                  ? 'guess-shake border-rose-500 ring-2 ring-rose-400/50'
-                  : `${inkBorder} focus:border-amber-400`
-              } ${
-                dark
+              className={`min-w-0 flex-1 rounded-lg border-2 px-2.5 py-1.5 text-sm font-semibold outline-none transition-colors ${shaking
+                ? 'guess-shake border-rose-500 ring-2 ring-rose-400/50'
+                : `${inkBorder} focus:border-amber-400`
+                } ${dark
                   ? 'bg-neutral-950 text-neutral-100'
                   : 'bg-white text-stone-900'
-              }`}
+                }`}
             />
             <button
               type="button"
               onClick={submit}
-              className={`shrink-0 rounded-lg border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${
-                dark
-                  ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                  : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-              }`}
+              className={`shrink-0 rounded-lg border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${dark
+                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                }`}
             >
               Guess
             </button>

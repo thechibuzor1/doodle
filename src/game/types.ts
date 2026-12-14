@@ -30,6 +30,7 @@ export type RoomSession = {
   roundOutcome: RoundOutcome;
   winnerId: string | null;
   started: boolean;
+  turnsPerPlayer: number;
 };
 
 export type RoomMessage =

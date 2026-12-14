@@ -155,8 +155,10 @@ export default function Toolbar(props: Props) {
   }, [open]);
 
   useEffect(() => {
-    uiState.wheelOpen = false;
-    uiState.panelOpen = false;
+    return () => {
+      uiState.wheelOpen = false;
+      uiState.panelOpen = false;
+    };
   }, []);
 
   return (
@@ -232,7 +234,10 @@ export default function Toolbar(props: Props) {
 
       <div
         ref={panelRef}
-        className={`fixed left-19 top-1/2 z-10 w-64 -translate-y-1/2 rounded-2xl border p-4 shadow-sm transition-all duration-200 ease-out ${t.panelBg} ${open ? 'pointer-events-auto translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`}
+        className={`fixed left-16 top-28 z-30 max-h-[calc(100dvh-8.5rem)] w-56 overflow-y-auto overscroll-contain rounded-2xl border p-3.5 shadow-sm transition-all duration-200 ease-out sm:left-20 sm:top-1/2 sm:max-h-[calc(100dvh-3rem)] sm:w-64 sm:-translate-y-1/2 sm:p-4 ${t.panelBg} ${open
+            ? 'pointer-events-auto translate-x-0 opacity-100'
+            : 'pointer-events-none -translate-x-2 opacity-0'
+          }`}
       >
         <Section label="Brush">
           <div className="mb-2 flex items-center gap-2">

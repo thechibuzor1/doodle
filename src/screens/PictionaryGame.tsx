@@ -9,6 +9,7 @@ import { useRoom } from '../game/useRoom';
 import { useTheme } from '../lib/themeContext';
 import type { BrushSettings, Stroke, Theme, Tool, TraceImage } from '../types';
 import { isSoundEnabled, setSoundEnabled, sfx } from '../lib/sound';
+import type { Difficulty } from '../game/types';
 
 type Props = {
   roomCode: string;
@@ -52,8 +53,8 @@ export default function PictionaryGame({
   };
 
   // Refs that useRoom will call (stable, updated via effects)
-  const setStrokesRef = useRef<(s: Stroke[]) => void>(() => {});
-  const receiveGuessRef = useRef<(playerId: string, text: string) => void>(() => {});
+  const setStrokesRef = useRef<(s: Stroke[]) => void>(() => { });
+  const receiveGuessRef = useRef<(playerId: string, text: string) => void>(() => { });
   const getSnapshotRef = useRef<(() => { strokes: Stroke[] } | null) | null>(null);
 
   // --- Room connection ---
@@ -212,6 +213,30 @@ export default function PictionaryGame({
     }
   }, [session?.phase]);
 
+  const [difficulty, setDifficulty] = useState<Difficulty>('easy');
+  const [turnsPerPlayer, setTurnsPerPlayer] = useState<number>(2);
+
+  const totalRoundsPreview = Math.max(2, (session?.players.length ?? 0) * turnsPerPlayer);
+
+  const updateLobbySettings = (
+    next: Partial<{ difficulty: Difficulty; turnsPerPlayer: number }>,
+  ) => {
+    if (!session || role !== 'drawer' || session.started) return;
+    const nextDifficulty = next.difficulty ?? session.difficulty ?? 'easy';
+    const nextTurns = next.turnsPerPlayer ?? session.turnsPerPlayer ?? 2;
+    const nextTotalRounds = Math.max(2, session.players.length * nextTurns);
+
+    setSessionAsDrawer({
+      ...session,
+      difficulty: nextDifficulty,
+      turnsPerPlayer: nextTurns,
+      totalRounds: nextTotalRounds,
+    });
+  };
+
+  const activeDifficulty: Difficulty = session?.difficulty ?? 'easy';
+  const activeTurns = session?.turnsPerPlayer ?? 2;
+
   // --- Loading ---
   if (!session || !role) {
     return (
@@ -318,30 +343,116 @@ export default function PictionaryGame({
           </div>
 
           {role === 'drawer' ? (
-            <button
-              onClick={() => {
-                sfx.pop();
-                startGame({ totalRounds: 3, difficulty: 'easy' });
-              }}
-              disabled={session.players.length < 2}
-              className={`w-full rounded-xl border-2 py-3 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${session.players.length < 2
-                ? 'cursor-not-allowed opacity-40'
-                : ''
-                } ${dark
-                  ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                  : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-                }`}
-            >
-              {session.players.length < 2 ? 'Waiting for players…' : 'Start Game'}
-            </button>
+            <div className="space-y-4">
+              {/* Difficulty selector */}
+              <div>
+                <div className="mb-1.5 text-[10px] font-black uppercase tracking-wider opacity-60">
+                  Difficulty
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['easy', 'medium', 'hard'] as const).map((level) => {
+                    const active = difficulty === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => {
+                          sfx.pop();
+                          setDifficulty(level);
+                          updateLobbySettings({ difficulty: level })
+                        }}
+                        className={`rounded-xl border-2 py-2 text-xs font-black capitalize transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${active
+                          ? 'bg-amber-300 text-stone-950'
+                          : dark
+                            ? 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                            : 'bg-white text-stone-700 hover:bg-stone-100'
+                          }`}
+                      >
+                        {level}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Turns per player selector */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wider opacity-60">
+                  <span>Turns Per Player</span>
+                  <span className="tabular-nums">
+                    {totalRoundsPreview} rounds total
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[1, 2, 3].map((turns) => {
+                    const active = turnsPerPlayer === turns;
+                    return (
+                      <button
+                        key={turns}
+                        type="button"
+                        onClick={() => {
+                          sfx.pop();
+                          setTurnsPerPlayer(turns);
+                          updateLobbySettings({ turnsPerPlayer: turns })
+                        }}
+                        className={`rounded-xl border-2 py-2 text-xs font-black transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${active
+                          ? 'bg-sky-300 text-stone-950'
+                          : dark
+                            ? 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                            : 'bg-white text-stone-700 hover:bg-stone-100'
+                          }`}
+                      >
+                        {turns}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.pop();
+                  startGame({ difficulty: activeDifficulty, turnsPerPlayer: activeTurns })
+                }}
+                disabled={session.players.length < 2}
+                className={`w-full rounded-xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${session.players.length < 2
+                  ? 'cursor-not-allowed opacity-40'
+                  : ''
+                  } ${dark
+                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                  }`}
+              >
+                {session.players.length < 2
+                  ? 'Waiting for players…'
+                  : `Start Game (${totalRoundsPreview} Rounds)`}
+              </button>
+            </div>
           ) : (
-            <div
-              className={`rounded-xl py-3 text-center text-sm font-bold ${dark
-                ? 'bg-neutral-800 text-neutral-400'
-                : 'bg-stone-100 text-stone-500'
-                }`}
-            >
-              Waiting for the drawer…
+            <div className="space-y-3">
+              <div
+                className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2.5 text-xs ${inkBorder} ${dark
+                  ? 'bg-neutral-900 text-neutral-200'
+                  : 'bg-white text-stone-800'
+                  }`}
+              >
+                <span className="font-bold uppercase tracking-wider opacity-60">
+                  Game Setup
+                </span>
+                <span className="font-black capitalize">
+                  {activeDifficulty} · {activeTurns}x ({totalRoundsPreview} rounds)
+                </span>
+              </div>
+
+              <div
+                className={`rounded-xl border-2 py-3 text-center text-sm font-bold ${inkBorder} ${dark
+                  ? 'bg-neutral-800 text-neutral-300'
+                  : 'bg-stone-100 text-stone-600'
+                  }`}
+              >
+                Waiting for the host to start…
+              </div>
             </div>
           )}
         </div>
@@ -351,6 +462,7 @@ export default function PictionaryGame({
 
   // ---------- IN-GAME ----------
   const drawer = session.players.find((p) => p.id === session.drawerId);
+  const drawerPlayer = session.players.find((p) => p.id === clientId);
   const isReveal = session.phase === 'reveal';
 
   return (
@@ -374,7 +486,7 @@ export default function PictionaryGame({
           scale={scale}
           onBrushChange={setBrush}
           onToolChange={handleToolChange}
-          onThemeChange={() => {}}
+          onThemeChange={() => { }}
           onClear={() => {
             sfx.skip();
             clear();
@@ -408,23 +520,23 @@ export default function PictionaryGame({
             fitToDrawing();
           }}
           bookmarks={[]}
-          onSaveBookmark={() => {}}
-          onJumpToBookmark={() => {}}
-          onDeleteBookmark={() => {}}
+          onSaveBookmark={() => { }}
+          onJumpToBookmark={() => { }}
+          onDeleteBookmark={() => { }}
           trace={null}
-          onTraceChange={() => {}}
-          onTraceRemove={() => {}}
+          onTraceChange={() => { }}
+          onTraceRemove={() => { }}
           hasReference={false}
-          onAddReference={() => {}}
-          onAddTrace={() => {}}
+          onAddReference={() => { }}
+          onAddTrace={() => { }}
           brushType={brush.brushType}
           onBrushTypeChange={(b) => {
             sfx.pop();
             setBrush({ ...brush, brushType: b });
           }}
           traceEditing={false}
-          onTraceEditingChange={() => {}}
-          onAddColoringPage={() => {}}
+          onTraceEditingChange={() => { }}
+          onAddColoringPage={() => { }}
           mode="draw"
           hideViewControls={true}
         />
@@ -433,64 +545,84 @@ export default function PictionaryGame({
       {/* Drawer top bar */}
       {role === 'drawer' && !isReveal && (
         <div
-          className={`fixed left-1/2 top-4 z-10 -translate-x-1/2 rounded-2xl border-2 px-4 py-2 ${inkBorder} ${hardShadowSm} ${dark
+          className={`fixed left-1/2 top-14 z-20 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-2xl border-2 px-3 py-1.5 sm:top-4 sm:w-[calc(100%-1.5rem)] sm:px-4 sm:py-2 ${inkBorder} ${hardShadowSm} ${dark
             ? 'bg-neutral-900/95 text-neutral-100'
             : 'bg-[#FFFDF7]/95 text-stone-900'
             }`}
         >
-          <div className="flex items-center gap-4">
-            <div className="text-xs">
-              <div className="font-bold uppercase tracking-wider opacity-65">
+          <div className="flex items-center justify-between gap-2 sm:gap-4">
+            <div className="min-w-0">
+              <div className="truncate text-[10px] font-bold uppercase tracking-wider opacity-65 sm:text-xs">
                 Round {session.roundIndex + 1} / {session.totalRounds}
               </div>
-              <div className="text-sm font-black">
+              <div className="truncate text-xs font-black sm:text-sm">
                 {drawer?.name ?? 'You'} is drawing
               </div>
             </div>
-            {secondsLeft !== null && (
-              <>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              {drawerPlayer && (
                 <div
-                  className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
+                  className={`rounded-xl border-2 px-2 py-0.5 text-xs font-black tabular-nums ${inkBorder} ${dark
+                    ? 'bg-sky-400/20 text-sky-300'
+                    : 'bg-sky-200 text-stone-950'
                     }`}
-                />
-                <div
-                  className={`rounded-xl border-2 px-2.5 py-1 text-base font-black tabular-nums ${inkBorder} ${secondsLeft <= 10
-                    ? 'bg-rose-400 text-stone-950 animate-pulse'
-                    : 'bg-amber-300 text-stone-950'
-                    }`}
+                  title="Your score"
                 >
-                  {secondsLeft}s
+                  {drawerPlayer.score} pts
                 </div>
-              </>
-            )}
-            <div
-              className={`h-7 w-0.5 ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
-                }`}
-            />
-            <button
-              onClick={() => {
-                sfx.skip();
-                endRound('skipped', null);
-              }}
-              className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
-                ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
-                : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
-                }`}
-            >
-              Skip
-            </button>
-            <button
-              onClick={toggleSound}
-              className={`rounded-xl border-2 px-2.5 py-1.5 text-xs font-black ${inkBorder} ${hardShadowSm} ${soundOn
-                ? 'bg-amber-300 text-stone-950'
-                : dark
-                  ? 'bg-neutral-800 text-neutral-400'
-                  : 'bg-stone-100 text-stone-500'
-                }`}
-              title="Toggle sound"
-            >
-              {soundOn ? '🔊' : '🔇'}
-            </button>
+              )}
+
+              {secondsLeft !== null && (
+                <>
+                  <div
+                    className={`hidden h-7 w-0.5 sm:block ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
+                      }`}
+                  />
+                  <div
+                    className={`rounded-xl border-2 px-2 py-0.5 text-sm font-black tabular-nums sm:px-2.5 sm:py-1 sm:text-base ${inkBorder} ${secondsLeft <= 10
+                      ? 'bg-rose-400 text-stone-950 animate-pulse'
+                      : 'bg-amber-300 text-stone-950'
+                      }`}
+                  >
+                    {secondsLeft}s
+                  </div>
+                </>
+              )}
+
+              <div
+                className={`hidden h-7 w-0.5 sm:block ${dark ? 'bg-neutral-700' : 'bg-stone-900/20'
+                  }`}
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.skip();
+                  endRound('skipped', null);
+                }}
+                className={`rounded-xl border-2 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider sm:px-3 sm:py-1.5 sm:text-xs ${inkBorder} ${hardShadowSm} ${dark
+                  ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                  : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+                  }`}
+              >
+                Skip
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`rounded-xl border-2 px-2 py-1 text-xs font-black sm:px-2.5 sm:py-1.5 ${inkBorder} ${hardShadowSm} ${soundOn
+                  ? 'bg-amber-300 text-stone-950'
+                  : dark
+                    ? 'bg-neutral-800 text-neutral-400'
+                    : 'bg-stone-100 text-stone-500'
+                  }`}
+                title="Toggle sound"
+              >
+                {soundOn ? '🔊' : '🔇'}
+              </button>
+            </div>
           </div>
         </div>
       )}

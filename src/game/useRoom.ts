@@ -21,6 +21,7 @@ const initialState = (
   roundOutcome: null,
   winnerId: null,
   started: false,
+  turnsPerPlayer: 2
 });
 
 export function useRoom(
