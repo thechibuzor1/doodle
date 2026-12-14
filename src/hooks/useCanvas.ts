@@ -284,7 +284,11 @@ export function useCanvas(
     [clampView, render, updateCursor, bumpVersion],
   );
 
-  // If drawRegion is set, lock the view to fit it. Re-fit on resize.
+  const readOnlyRef = useRef(!!options?.readOnly);
+  useEffect(() => {
+    readOnlyRef.current = !!options?.readOnly;
+  }, [options?.readOnly]);
+
   // If drawRegion is set, lock the view to fit it. Re-fit on resize and stroke updates.
   useEffect(() => {
     if (!locked) return;
@@ -822,7 +826,7 @@ export function useCanvas(
   // --- Pointer handlers ---
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (options?.readOnly) return;
+      if (readOnlyRef.current) return;
       if (uiState.wheelOpen || uiState.panelOpen) return;
 
       const rect = e.currentTarget.getBoundingClientRect();
@@ -1146,6 +1150,20 @@ export function useCanvas(
     return { ...viewRef.current };
   }, []);
 
+  const setStrokes = useCallback(
+    (next: Stroke[], options?: { persist?: boolean }) => {
+      strokesRef.current = next;
+      redoRef.current = [];
+      currentStrokeRef.current = null;
+      if (options?.persist) {
+        saveStrokes(strokesRef.current);
+      }
+      bumpVersion();
+      render();
+    },
+    [bumpVersion, render],
+  );
+
   return {
     canvasRef,
     cursorRef,
@@ -1174,17 +1192,7 @@ export function useCanvas(
     applyView,
     locked,
     getStrokes: () => strokesRef.current,
-    setStrokes: (s: Stroke[]) => {
-      strokesRef.current = s.map((stroke) => {
-        const c = (stroke.color || "").toLowerCase();
-        if (c === "#000000" || c === "#ffffff")
-          return { ...stroke, color: "ink" };
-        return stroke;
-      });
-      currentStrokeRef.current = null;
-      render();
-      bumpVersion();
-    },
+    setStrokes,
     redraw: render,
   };
 }

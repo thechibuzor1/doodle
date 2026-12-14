@@ -71,6 +71,7 @@ export function useRoom(
     channelRef.current = transport;
 
     let gotState = false;
+    let hasBootstrapped = false;
 
     const applyRemoteSession = (remote: RoomSession) => {
       gotState = true;
@@ -79,14 +80,6 @@ export function useRoom(
       sessionRef.current = remote;
       setSession(remote);
       setRole(nextRole);
-
-      // If we are a guesser and not yet listed in remote.players, announce join now.
-      if (
-        nextRole === "guesser" &&
-        !remote.players.some((p) => p.id === clientId)
-      ) {
-        transport.send({ type: "join", clientId, name: playerName });
-      }
     };
 
     const onMessage = (data: unknown) => {
@@ -104,7 +97,6 @@ export function useRoom(
           msg.session.drawerId !== clientId
         ) {
           if (clientId < msg.session.drawerId) {
-            // We win host election: merge the peer into our lobby and re-broadcast.
             const peer = msg.session.players.find(
               (p) => p.id === msg.session.drawerId,
             );
@@ -129,7 +121,6 @@ export function useRoom(
             }
             return;
           }
-          // Otherwise, remote drawerId wins — accept remote state and join it.
         }
 
         applyRemoteSession(msg.session);
@@ -138,13 +129,8 @@ export function useRoom(
 
       if (msg.type === "join") {
         if (roleRef.current === "drawer" && sessionRef.current) {
-          setSession((s) => {
-            if (!s) return s;
-            if (s.players.some((p) => p.id === msg.clientId)) {
-              // Re-broadcast current state in case the joiner missed it.
-              transport.send({ type: "state", session: s });
-              return s;
-            }
+          const s = sessionRef.current;
+          if (!s.players.some((p) => p.id === msg.clientId)) {
             const newPlayers: Player[] = [
               ...s.players,
               {
@@ -163,29 +149,29 @@ export function useRoom(
                 : Math.max(2, newPlayers.length * (s.turnsPerPlayer ?? 2)),
             };
             sessionRef.current = next;
+            setSession(next);
             transport.send({ type: "state", session: next });
-            return next;
-          });
+          } else {
+            transport.send({ type: "state", session: s });
+          }
         }
         return;
       }
 
       if (msg.type === "leave") {
-        if (roleRef.current === "drawer") {
-          setSession((s) => {
-            if (!s) return s;
-            const remaining = s.players.filter((p) => p.id !== msg.clientId);
-            const next: RoomSession = {
-              ...s,
-              players: remaining,
-              totalRounds: s.started
-                ? s.totalRounds
-                : Math.max(2, remaining.length * (s.turnsPerPlayer ?? 2)),
-            };
-            sessionRef.current = next;
-            transport.send({ type: "state", session: next });
-            return next;
-          });
+        if (roleRef.current === "drawer" && sessionRef.current) {
+          const s = sessionRef.current;
+          const remaining = s.players.filter((p) => p.id !== msg.clientId);
+          const next: RoomSession = {
+            ...s,
+            players: remaining,
+            totalRounds: s.started
+              ? s.totalRounds
+              : Math.max(2, remaining.length * (s.turnsPerPlayer ?? 2)),
+          };
+          sessionRef.current = next;
+          setSession(next);
+          transport.send({ type: "state", session: next });
         }
         return;
       }
@@ -218,25 +204,30 @@ export function useRoom(
 
     const unsub = transport.onMessage(onMessage);
 
-    // Queued by createTransport until ws.open fires:
-    transport.send({ type: "requestState", clientId });
-    transport.send({ type: "join", clientId, name: playerName });
+    const unsubOpen = transport.onOpen(() => {
+      // Fires on first open AND every reconnect.
+      transport.send({ type: "join", clientId, name: playerName });
+      transport.send({ type: "requestState", clientId });
 
-    // Give hosted WebSocket time to connect and receive state before bootstrapping locally.
-    const bootstrapTimer = window.setTimeout(() => {
-      if (!gotState && !sessionRef.current) {
-        const init = initialState(roomCode, clientId, playerName);
-        roleRef.current = "drawer";
-        sessionRef.current = init;
-        setSession(init);
-        setRole("drawer");
-        transport.send({ type: "state", session: init });
+      if (!hasBootstrapped) {
+        hasBootstrapped = true;
+        // Give the room a moment to respond with state before claiming drawer.
+        window.setTimeout(() => {
+          if (!gotState && !sessionRef.current) {
+            const init = initialState(roomCode, clientId, playerName);
+            roleRef.current = "drawer";
+            sessionRef.current = init;
+            setSession(init);
+            setRole("drawer");
+            transport.send({ type: "state", session: init });
+          }
+        }, 500);
       }
-    }, 600);
+    });
 
     return () => {
-      window.clearTimeout(bootstrapTimer);
       unsub();
+      unsubOpen();
       transport.send({ type: "leave", clientId });
       transport.close();
       channelRef.current = null;
