@@ -42,30 +42,25 @@ export function useRoom(
   const sessionRef = useRef<RoomSession | null>(null);
 
   const getSnapshotRef = useRef(getSnapshot);
-  useEffect(() => {
-    getSnapshotRef.current = getSnapshot;
-  }, [getSnapshot]);
-
   const onStrokesReceivedRef = useRef(onStrokesReceived);
   const onGuessReceivedRef = useRef(onGuessReceived);
   const onGuessResultRef = useRef(onGuessResult);
 
   useEffect(() => {
+    getSnapshotRef.current = getSnapshot;
+  }, [getSnapshot]);
+  useEffect(() => {
     onStrokesReceivedRef.current = onStrokesReceived;
   }, [onStrokesReceived]);
-
   useEffect(() => {
     onGuessReceivedRef.current = onGuessReceived;
   }, [onGuessReceived]);
-
   useEffect(() => {
     onGuessResultRef.current = onGuessResult;
   }, [onGuessResult]);
-
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
-
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
@@ -149,12 +144,19 @@ export function useRoom(
                 connected: true,
               },
             ];
+
+            const isPublic = s.roomCode.trim().toUpperCase() === "PUBLIC";
+            const shouldExtend =
+              s.started && s.phase !== "over" && isPublic;
+
             const next: RoomSession = {
               ...s,
               players: newPlayers,
-              totalRounds: s.started
-                ? s.totalRounds
-                : Math.max(2, newPlayers.length * (s.turnsPerPlayer ?? 2)),
+              totalRounds: shouldExtend
+                ? s.totalRounds + 1
+                : s.started
+                  ? s.totalRounds
+                  : Math.max(2, newPlayers.length * (s.turnsPerPlayer ?? 2)),
             };
             sessionRef.current = next;
             setSession(next);
@@ -167,19 +169,68 @@ export function useRoom(
       }
 
       if (msg.type === "leave") {
-        if (roleRef.current === "drawer" && sessionRef.current) {
+        if (sessionRef.current) {
           const s = sessionRef.current;
-          const remaining = s.players.filter((p) => p.id !== msg.clientId);
-          const next: RoomSession = {
-            ...s,
-            players: remaining,
-            totalRounds: s.started
-              ? s.totalRounds
-              : Math.max(2, remaining.length * (s.turnsPerPlayer ?? 2)),
-          };
-          sessionRef.current = next;
-          setSession(next);
-          transport.send({ type: "state", session: next });
+          const drawerLeft = msg.clientId === s.drawerId;
+
+          // Process if we're the drawer (normal leave of a guesser) OR
+          // the drawer just left (someone has to take over).
+          if (drawerLeft || roleRef.current === "drawer") {
+            const remaining = s.players.filter((p) => p.id !== msg.clientId);
+            if (remaining.length === 0) return;
+
+            let next: RoomSession = { ...s, players: remaining };
+
+            if (drawerLeft) {
+              const nextDrawer = remaining[0];
+              const newPlayers = remaining.map((p) => ({
+                ...p,
+                role:
+                  p.id === nextDrawer.id
+                    ? ("drawer" as const)
+                    : ("guesser" as const),
+              }));
+
+              if (
+                s.phase === "drawing" ||
+                s.phase === "reveal" ||
+                s.phase === "result" ||
+                s.phase === "over"
+              ) {
+                // Mid-game or game-over: drop back to lobby for a fresh game.
+                next = {
+                  ...next,
+                  drawerId: nextDrawer.id,
+                  players: newPlayers,
+                  phase: "lobby",
+                  roundIndex: 0,
+                  currentWord: "",
+                  timerEnd: null,
+                  roundOutcome: null,
+                  winnerId: null,
+                  started: false,
+                };
+              } else {
+                // Lobby: just hand over the drawer role.
+                next = {
+                  ...next,
+                  drawerId: nextDrawer.id,
+                  players: newPlayers,
+                };
+              }
+            }
+
+            if (!next.started) {
+              next.totalRounds = Math.max(
+                2,
+                remaining.length * (s.turnsPerPlayer ?? 2),
+              );
+            }
+
+            sessionRef.current = next;
+            setSession(next);
+            transport.send({ type: "state", session: next });
+          }
         }
         return;
       }

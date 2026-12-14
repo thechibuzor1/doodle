@@ -4,9 +4,10 @@ import { useTheme } from '../lib/themeContext';
 type Props = {
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
+  onJoinPublicRoom: () => void;
 };
 
-export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
+export default function HomeScreen({ onCreateRoom, onJoinRoom, onJoinPublicRoom }: Props) {
   const theme = useTheme();
   const dark = theme === 'dark';
 
@@ -38,9 +39,8 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
   return (
     <div
       style={dotGridStyle}
-      className={`flex min-h-screen flex-col items-center justify-center px-6 py-16 selection:bg-amber-300 selection:text-stone-950 ${
-        dark ? 'text-neutral-100' : 'text-stone-900'
-      }`}
+      className={`flex min-h-screen flex-col items-center justify-center px-6 py-16 selection:bg-amber-300 selection:text-stone-950 ${dark ? 'text-neutral-100' : 'text-stone-900'
+        }`}
     >
       <div className="w-full max-w-md">
         <div className="mb-10 text-center">
@@ -53,18 +53,16 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
             Doodle
           </h1>
           <p
-            className={`mt-3 text-sm font-semibold ${
-              dark ? 'text-neutral-400' : 'text-stone-600'
-            }`}
+            className={`mt-3 text-sm font-semibold ${dark ? 'text-neutral-400' : 'text-stone-600'
+              }`}
           >
             Drawing games for people in the same room.
           </p>
         </div>
 
         <div
-          className={`rounded-3xl border-2 p-6 sm:p-7 ${inkBorder} ${hardShadow} ${
-            dark ? 'bg-neutral-900' : 'bg-white'
-          }`}
+          className={`rounded-3xl border-2 p-6 sm:p-7 ${inkBorder} ${hardShadow} ${dark ? 'bg-neutral-900' : 'bg-white'
+            }`}
         >
           <div className="mb-5 flex items-center justify-between gap-2">
             <h2 className="text-xl font-black tracking-tight">Pictionary</h2>
@@ -76,15 +74,29 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
           </div>
 
           <button
-            onClick={onCreateRoom}
-            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
-              dark
-                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-            }`}
+            onClick={onJoinPublicRoom}
+            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+              ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+              : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+              }`}
           >
             <div className="mb-0.5 text-base font-black uppercase tracking-wider">
-              Create a Room
+              Join the Public Room
+            </div>
+            <p className="text-xs font-semibold opacity-80">
+              Drop into a game with anyone online right now.
+            </p>
+          </button>
+
+          <button
+            onClick={onCreateRoom}
+            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+                ? 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
+                : 'bg-white text-stone-900 hover:bg-stone-100'
+              }`}
+          >
+            <div className="mb-0.5 text-base font-black uppercase tracking-wider">
+              Create a Private Room
             </div>
             <p className="text-xs font-semibold opacity-80">
               You'll be the drawer. Share the link.
@@ -94,11 +106,10 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
           {!showJoin ? (
             <button
               onClick={() => setShowJoin(true)}
-              className={`w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
-                dark
-                  ? 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
-                  : 'bg-white text-stone-900 hover:bg-stone-100'
-              }`}
+              className={`w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+                ? 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
+                : 'bg-white text-stone-900 hover:bg-stone-100'
+                }`}
             >
               <div className="mb-0.5 text-base font-black uppercase tracking-wider">
                 Join a Room
@@ -109,15 +120,13 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
             </button>
           ) : (
             <div
-              className={`rounded-2xl border-2 p-4 ${inkBorder} ${
-                dark ? 'bg-neutral-800' : 'bg-stone-50'
-              }`}
+              className={`rounded-2xl border-2 p-4 ${inkBorder} ${dark ? 'bg-neutral-800' : 'bg-stone-50'
+                }`}
             >
               <label className="mb-2 block">
                 <span
-                  className={`mb-1.5 block text-[10px] font-black uppercase tracking-wider ${
-                    dark ? 'text-neutral-400' : 'text-stone-600'
-                  }`}
+                  className={`mb-1.5 block text-[10px] font-black uppercase tracking-wider ${dark ? 'text-neutral-400' : 'text-stone-600'
+                    }`}
                 >
                   Room code
                 </span>
@@ -137,11 +146,10 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
                   placeholder="abc123"
                   autoFocus
                   maxLength={12}
-                  className={`w-full rounded-lg border-2 px-3 py-2.5 text-sm font-black uppercase tracking-widest outline-none transition-colors focus:border-amber-400 ${inkBorder} ${
-                    dark
-                      ? 'bg-neutral-950 text-neutral-100 placeholder:text-neutral-700'
-                      : 'bg-white text-stone-900 placeholder:text-stone-300'
-                  }`}
+                  className={`w-full rounded-lg border-2 px-3 py-2.5 text-sm font-black uppercase tracking-widest outline-none transition-colors focus:border-amber-400 ${inkBorder} ${dark
+                    ? 'bg-neutral-950 text-neutral-100 placeholder:text-neutral-700'
+                    : 'bg-white text-stone-900 placeholder:text-stone-300'
+                    }`}
                 />
               </label>
               <div className="flex gap-2">
@@ -150,26 +158,23 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
                     setShowJoin(false);
                     setCode('');
                   }}
-                  className={`flex-1 rounded-lg border-2 py-2 text-xs font-extrabold uppercase tracking-wider ${inkBorder} ${
-                    dark
-                      ? 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
-                      : 'bg-white text-stone-700 hover:bg-stone-100'
-                  }`}
+                  className={`flex-1 rounded-lg border-2 py-2 text-xs font-extrabold uppercase tracking-wider ${inkBorder} ${dark
+                    ? 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
+                    : 'bg-white text-stone-700 hover:bg-stone-100'
+                    }`}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={submitJoin}
                   disabled={code.trim().length === 0}
-                  className={`flex-1 rounded-lg border-2 py-2 text-xs font-black uppercase tracking-wider ${inkBorder} ${
-                    code.trim().length === 0
-                      ? 'cursor-not-allowed opacity-40'
-                      : ''
-                  } ${
-                    dark
+                  className={`flex-1 rounded-lg border-2 py-2 text-xs font-black uppercase tracking-wider ${inkBorder} ${code.trim().length === 0
+                    ? 'cursor-not-allowed opacity-40'
+                    : ''
+                    } ${dark
                       ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
                       : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-                  }`}
+                    }`}
                 >
                   Join →
                 </button>
@@ -186,9 +191,8 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
             {['Telephone', 'Corpse', 'Relay'].map((name) => (
               <div
                 key={name}
-                className={`rounded-xl border-2 border-dashed px-2 py-3 text-center text-[11px] font-black uppercase tracking-wider opacity-50 ${
-                  dark ? 'border-neutral-800' : 'border-stone-300'
-                }`}
+                className={`rounded-xl border-2 border-dashed px-2 py-3 text-center text-[11px] font-black uppercase tracking-wider opacity-50 ${dark ? 'border-neutral-800' : 'border-stone-300'
+                  }`}
               >
                 {name}
               </div>
@@ -197,9 +201,8 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom }: Props) {
         </div>
 
         <p
-          className={`mt-10 text-center text-xs font-semibold ${
-            dark ? 'text-neutral-600' : 'text-stone-400'
-          }`}
+          className={`mt-10 text-center text-xs font-semibold ${dark ? 'text-neutral-600' : 'text-stone-400'
+            }`}
         >
           v0.2 · multiplayer pictionary
         </p>

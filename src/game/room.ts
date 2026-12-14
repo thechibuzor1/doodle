@@ -45,3 +45,9 @@ export function buildShareUrl(roomCode: string): string {
   url.searchParams.set('room', roomCode);
   return url.toString();
 }
+
+export const PUBLIC_ROOM_CODE = 'PUBLIC';
+
+export function isPublicRoom(code: string): boolean {
+  return code.trim().toUpperCase() === PUBLIC_ROOM_CODE;
+}

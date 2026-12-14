@@ -1,6 +1,7 @@
 import { useTheme } from '../lib/themeContext';
 import { buildShareUrl } from '../game/room';
 import type { RoomSession } from '../game/types';
+import { isPublicRoom } from '../game/room';
 
 type Props = {
   roomCode: string;
@@ -46,23 +47,37 @@ export default function LobbyScreen({
           {role === 'drawer' ? "You're the drawer. Share the link to invite guessers." : 'Waiting for the host to start…'}
         </p>
 
-        <div className={`mb-6 rounded-2xl border p-4 ${dark ? 'border-neutral-800 bg-neutral-900' : 'border-stone-200 bg-white'}`}>
-          <div className="mb-3 text-xs font-bold uppercase tracking-wider opacity-60">Share link</div>
-          <div className="flex gap-2">
-            <input
-              readOnly
-              value={shareUrl}
-              onFocus={(e) => e.currentTarget.select()}
-              className={`flex-1 rounded-lg border px-3 py-2 text-xs ${dark ? 'border-neutral-700 bg-neutral-950 text-neutral-300' : 'border-stone-200 bg-stone-50 text-stone-700'}`}
-            />
-            <button
-              onClick={() => navigator.clipboard.writeText(shareUrl)}
-              className={`rounded-lg px-3 py-2 text-xs font-bold ${dark ? 'bg-amber-400 text-stone-950 hover:bg-amber-300' : 'bg-stone-900 text-amber-300 hover:bg-stone-800'}`}
-            >
-              Copy
-            </button>
+        {!isPublicRoom(roomCode) && (
+          <div className={`mb-6 rounded-2xl border p-4 ${dark ? 'border-neutral-800 bg-neutral-900' : 'border-stone-200 bg-white'}`}>
+            <div className="mb-3 text-xs font-bold uppercase tracking-wider opacity-60">Share link</div>
+            <div className="flex gap-2">
+              <input
+                readOnly
+                value={shareUrl}
+                onFocus={(e) => e.currentTarget.select()}
+                className={`flex-1 rounded-lg border px-3 py-2 text-xs ${dark ? 'border-neutral-700 bg-neutral-950 text-neutral-300' : 'border-stone-200 bg-stone-50 text-stone-700'}`}
+              />
+              <button
+                onClick={() => navigator.clipboard.writeText(shareUrl)}
+                className={`rounded-lg px-3 py-2 text-xs font-bold ${dark ? 'bg-amber-400 text-stone-950 hover:bg-amber-300' : 'bg-stone-900 text-amber-300 hover:bg-stone-800'}`}
+              >
+                Copy
+              </button>
+            </div>
           </div>
-        </div>
+        )}
+
+        {isPublicRoom(roomCode) && (
+          <div className={`mb-6 rounded-2xl border p-4 ${dark ? 'border-neutral-800 bg-neutral-900' : 'border-stone-200 bg-white'}`}>
+            <div className="mb-1 text-[10px] font-black uppercase tracking-wider opacity-60">
+              Public Room
+            </div>
+            <p className="text-sm font-bold">Anyone can join at any time</p>
+            <p className="mt-1 text-xs opacity-60">
+              Share this URL — new players can hop in mid-game
+            </p>
+          </div>
+        )}
 
         <div className={`mb-6 rounded-2xl border p-4 ${dark ? 'border-neutral-800 bg-neutral-900' : 'border-stone-200 bg-white'}`}>
           <div className="mb-3 text-xs font-bold uppercase tracking-wider opacity-60">

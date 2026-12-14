@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Difficulty, RoomSession } from "./types";
 import { pickWord } from "./words";
 
@@ -66,9 +66,13 @@ export function useGameSession(
     setNow(Date.now());
   }, [session, role, setSessionAsDrawer]);
 
+  const roundEndedRef = useRef(false);
+
   const endRound = useCallback(
     (outcome: "guessed" | "skipped", winnerId: string | null) => {
       if (!session || role !== "drawer") return;
+      if (roundEndedRef.current) return;
+      roundEndedRef.current = true;
 
       const drawer = session.players.find((p) => p.id === session.drawerId);
       const winner = winnerId
@@ -79,6 +83,9 @@ export function useGameSession(
         if (winner && p.id === winner.id) return { ...p, score: p.score + 1 };
         if (outcome === "guessed" && drawer && p.id === drawer.id)
           return { ...p, score: p.score + 1 };
+        if (outcome === "skipped" && drawer) {
+          return { ...p, score: Math.max(0, p.score - 1) };
+        }
         return p;
       });
 
@@ -93,6 +100,13 @@ export function useGameSession(
     },
     [session, role, setSessionAsDrawer],
   );
+
+  // Reset when phase leaves 'result':
+  useEffect(() => {
+    if (session?.phase === "drawing") {
+      roundEndedRef.current = false;
+    }
+  }, [session?.phase]);
 
   const nextRound = useCallback(() => {
     if (!session || role !== "drawer") return;
