@@ -17,7 +17,6 @@ export function useGameSession(
   session: RoomSession | null,
   role: "drawer" | "guesser" | null,
   setSessionAsDrawer: (next: RoomSession) => void,
-  usedWordsRef: React.RefObject<Set<string>>,
 ) {
   const [now, setNow] = useState(() => Date.now());
   const [guessHistoryByRound, setGuessHistoryByRound] = useState<
@@ -31,11 +30,7 @@ export function useGameSession(
   const startGame = useCallback(
     (setup: Setup) => {
       if (!session || role !== "drawer") return;
-      const word = pickWord(
-        setup.difficulty,
-        usedWordsRef.current ?? new Set(),
-      );
-      usedWordsRef.current?.add(word);
+      const word = pickWord(setup.difficulty, new Set(session.usedWords));
 
       const turnsPerPlayer = setup.turnsPerPlayer ?? DEFAULT_TURNS_PER_PLAYER;
       const totalRounds =
@@ -49,6 +44,7 @@ export function useGameSession(
         totalRounds,
         difficulty: setup.difficulty,
         currentWord: word,
+        usedWords: [...session.usedWords, word],
         timerEnd: null,
         roundOutcome: null,
         winnerId: null,
@@ -56,7 +52,7 @@ export function useGameSession(
       };
       setSessionAsDrawer(next);
     },
-    [session, role, usedWordsRef, setSessionAsDrawer],
+    [session, role, setSessionAsDrawer],
   );
 
   const beginDrawing = useCallback(() => {
@@ -110,14 +106,10 @@ export function useGameSession(
       (p) => p.id === session.drawerId,
     );
     const safeIdx = currentIdx >= 0 ? currentIdx : 0;
-    const nextPlayer =
-      session.players[(safeIdx + 1) % session.players.length];
+    const nextPlayer = session.players[(safeIdx + 1) % session.players.length];
 
-    const word = pickWord(
-      session.difficulty,
-      usedWordsRef.current ?? new Set(),
-    );
-    usedWordsRef.current?.add(word);
+    const word = pickWord(session.difficulty, new Set(session.usedWords));
+ 
 
     const nextPlayers = session.players.map((p) => ({
       ...p,
@@ -130,12 +122,13 @@ export function useGameSession(
       roundIndex: nextIndex,
       drawerId: nextPlayer.id,
       currentWord: word,
+      usedWords: [...session.usedWords, word],
       players: nextPlayers,
       timerEnd: null,
       roundOutcome: null,
       winnerId: null,
     });
-  }, [session, role, usedWordsRef, setSessionAsDrawer]);
+  }, [session, role, setSessionAsDrawer]);
 
   // Tick for guesser display + auto-end for drawer.
   useEffect(() => {

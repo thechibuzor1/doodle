@@ -70,7 +70,6 @@ export default function PictionaryGame({
   const [brush, setBrush] = useState<BrushSettings>(DEFAULT_BRUSH);
   const [tool, setTool] = useState<Tool>('pen');
   const [trace] = useState<TraceImage | null>(null);
-  const usedWordsRef = useRef<Set<string>>(new Set());
 
   const handleToolChange = (t: Tool) => {
     sfx.pop();
@@ -135,7 +134,7 @@ export default function PictionaryGame({
     endRound,
     nextRound,
     receiveGuess,
-  } = useGameSession(session, role, setSessionAsDrawer, usedWordsRef);
+  } = useGameSession(session, role, setSessionAsDrawer);
 
   // Bind receiveGuess into the wrapper.
   useEffect(() => {

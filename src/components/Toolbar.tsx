@@ -93,16 +93,19 @@ export default function Toolbar(props: Props) {
   const [open, setOpen] = useState(false);
   const t = useTokens();
   const {
-    brush, tool, theme, scale,
-    onBrushChange, onToolChange, onThemeChange,
+    brush, tool, scale,
+    onBrushChange, onToolChange,
     onClear, onUndo, onRedo, onExport,
     onZoomIn, onZoomOut, onResetZoom, onFit,
     bookmarks, onSaveBookmark, onJumpToBookmark, onDeleteBookmark,
     trace, onTraceChange, onTraceRemove,
     hasReference, onAddReference, onAddTrace,
     onBrushTypeChange, onAddColoringPage,
+    mode = 'full',
     hideViewControls = false,
   } = props;
+
+  const fullMode = mode === 'full';
 
   const BRUSH_ICONS: Record<BrushType, React.FC> = {
     pen: PenIcon,
@@ -195,7 +198,6 @@ export default function Toolbar(props: Props) {
               className="h-5 w-5 rounded-full border border-black/10 shadow-inner"
               style={{ backgroundColor: resolveSwatchColor(brush.color, t.dark) }}
             />
-
             <input
               type="color"
               value={resolveSwatchColor(brush.color, t.dark)}
@@ -363,7 +365,8 @@ export default function Toolbar(props: Props) {
           </div>
         </Section>
 
-        {trace && (
+        {/* Trace controls — full mode only */}
+        {fullMode && trace && (
           <Section label="Trace">
             <div className="mb-2 flex items-center gap-2">
               <span className={`text-xs ${t.textMuted}`}>Opacity</span>
@@ -399,7 +402,7 @@ export default function Toolbar(props: Props) {
           </div>
         </Section>
 
-        {!hideViewControls && (
+        {fullMode && !hideViewControls && (
           <Section label="View">
             <div className="mb-2 flex items-center gap-2">
               <span className={`text-xs ${t.textMuted}`}>Zoom</span>
@@ -424,43 +427,45 @@ export default function Toolbar(props: Props) {
           </Section>
         )}
 
-        <Section label="Views">
-          <button
-            onClick={onSaveBookmark}
-            className={`mb-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${t.dark ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700' : 'bg-stone-200 text-stone-800 hover:bg-stone-300'}`}
-            title="Save current view (Ctrl+Shift+S)"
-          >
-            + Save current view
-          </button>
+        {fullMode && (
+          <Section label="Views">
+            <button
+              onClick={onSaveBookmark}
+              className={`mb-2 w-full rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${t.dark ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700' : 'bg-stone-200 text-stone-800 hover:bg-stone-300'}`}
+              title="Save current view (Ctrl+Shift+S)"
+            >
+              + Save current view
+            </button>
 
-          {bookmarks.length === 0 ? (
-            <div className={`text-xs italic ${t.textFaint}`}>No saved views</div>
-          ) : (
-            <ul className="space-y-0.5">
-              {bookmarks.map((b, i) => (
-                <li key={b.id} className="group flex items-center">
-                  <button
-                    onClick={() => onJumpToBookmark(b)}
-                    className={`flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors ${t.dark ? 'text-neutral-300 hover:bg-neutral-800' : 'text-stone-700 hover:bg-stone-200'}`}
-                    title={`Jump to "${b.name}" (Ctrl+Shift+${i + 1})`}
-                  >
-                    <span className={t.textFaint}>{i + 1}.</span> {b.name}
-                  </button>
-                  <button
-                    onClick={() => onDeleteBookmark(b.id)}
-                    className={`rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 ${t.dark ? 'text-neutral-500 hover:bg-neutral-800 hover:text-red-400' : 'text-stone-400 hover:bg-stone-200 hover:text-red-600'}`}
-                    title="Delete bookmark"
-                    aria-label={`Delete bookmark ${b.name}`}
-                  >
-                    <CloseIcon size={12} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
+            {bookmarks.length === 0 ? (
+              <div className={`text-xs italic ${t.textFaint}`}>No saved views</div>
+            ) : (
+              <ul className="space-y-0.5">
+                {bookmarks.map((b, i) => (
+                  <li key={b.id} className="group flex items-center">
+                    <button
+                      onClick={() => onJumpToBookmark(b)}
+                      className={`flex-1 truncate rounded-md px-2 py-1 text-left text-xs transition-colors ${t.dark ? 'text-neutral-300 hover:bg-neutral-800' : 'text-stone-700 hover:bg-stone-200'}`}
+                      title={`Jump to "${b.name}" (Ctrl+Shift+${i + 1})`}
+                    >
+                      <span className={t.textFaint}>{i + 1}.</span> {b.name}
+                    </button>
+                    <button
+                      onClick={() => onDeleteBookmark(b.id)}
+                      className={`rounded-md p-1 opacity-0 transition-opacity group-hover:opacity-100 ${t.dark ? 'text-neutral-500 hover:bg-neutral-800 hover:text-red-400' : 'text-stone-400 hover:bg-stone-200 hover:text-red-600'}`}
+                      title="Delete bookmark"
+                      aria-label={`Delete bookmark ${b.name}`}
+                    >
+                      <CloseIcon size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        )}
 
-        <Section label="File">
+        <Section label="File" last={!fullMode}>
           <div className="grid grid-cols-2 gap-1">
             <PanelButton onClick={onExport} title="Export PNG">
               <DownloadIcon /> <span>Save</span>
@@ -470,32 +475,24 @@ export default function Toolbar(props: Props) {
             </PanelButton>
           </div>
 
-          <div className="mt-2 grid grid-cols-2 gap-1">
-            <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
-              <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
-            </PanelButton>
-            <PanelButton onClick={onAddTrace} title="Add trace image">
-              <ImageIcon /> <span>Trace</span>
-            </PanelButton>
-          </div>
+          {fullMode && (
+            <>
+              <div className="mt-2 grid grid-cols-2 gap-1">
+                <PanelButton onClick={onAddReference} title={hasReference ? 'Replace reference' : 'Add reference'}>
+                  <ImageIcon /> <span>{hasReference ? 'Replace' : 'Reference'}</span>
+                </PanelButton>
+                <PanelButton onClick={onAddTrace} title="Add trace image">
+                  <ImageIcon /> <span>Trace</span>
+                </PanelButton>
+              </div>
 
-          <div className="mt-2 grid grid-cols-1 gap-1">
-            <PanelButton onClick={onAddColoringPage} title="Create a coloring page from a photo">
-              <ImageIcon /> <span>Coloring page</span>
-            </PanelButton>
-          </div>
-        </Section>
-
-        <Section label="Appearance" last>
-          <div className="flex items-center gap-2">
-            <span className={`text-xs ${t.textMuted}`}>Theme</span>
-            <button
-              onClick={() => onThemeChange(theme === 'light' ? 'dark' : 'light')}
-              className={`ml-auto rounded-md px-2 py-1 text-xs font-medium transition-colors ${t.textPrimary} ${t.dark ? 'hover:bg-white/10' : 'hover:bg-black/5'}`}
-            >
-              {theme === 'light' ? 'Light → Dark' : 'Dark → Light'}
-            </button>
-          </div>
+              <div className="mt-2 grid grid-cols-1 gap-1">
+                <PanelButton onClick={onAddColoringPage} title="Create a coloring page from a photo">
+                  <ImageIcon /> <span>Coloring page</span>
+                </PanelButton>
+              </div>
+            </>
+          )}
         </Section>
       </div>
     </>

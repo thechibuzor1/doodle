@@ -21,7 +21,8 @@ const initialState = (
   roundOutcome: null,
   winnerId: null,
   started: false,
-  turnsPerPlayer: 2
+  turnsPerPlayer: 2,
+  usedWords: [],
 });
 
 export function useRoom(
@@ -173,16 +174,16 @@ export function useRoom(
   }, [roomCode, clientId, playerName, broadcast]);
 
   const setSessionAsDrawer = useCallback(
-  (next: RoomSession) => {
-    if (roleRef.current !== "drawer") return;
-    const newRole = next.drawerId === clientId ? "drawer" : "guesser";
-    roleRef.current = newRole;
-    setSession(next);
-    setRole(newRole);
-    broadcast({ type: "state", session: next });
-  },
-  [broadcast, clientId],
-);
+    (next: RoomSession) => {
+      if (roleRef.current !== "drawer") return;
+      const newRole = next.drawerId === clientId ? "drawer" : "guesser";
+      roleRef.current = newRole;
+      setSession(next);
+      setRole(newRole);
+      broadcast({ type: "state", session: next });
+    },
+    [broadcast, clientId],
+  );
 
   return {
     clientId,
