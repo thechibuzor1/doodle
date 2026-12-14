@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { makeChannelName, getClientId } from "./room";
+import { getClientId } from "./room";
+import { createTransport, type Transport } from "./transport";
 import type { Player, RoomMessage, RoomSession } from "./types";
 import type { Stroke } from "../types";
 
@@ -35,7 +36,7 @@ export function useRoom(
   const [clientId] = useState(() => getClientId());
   const [role, setRole] = useState<"drawer" | "guesser" | null>(null);
   const [session, setSession] = useState<RoomSession | null>(null);
-  const channelRef = useRef<BroadcastChannel | null>(null);
+  const channelRef = useRef<Transport | null>(null);
   const roleRef = useRef<"drawer" | "guesser" | null>(null);
   const sessionRef = useRef<RoomSession | null>(null);
 
@@ -61,19 +62,18 @@ export function useRoom(
   useEffect(() => {
     roleRef.current = role;
   }, [role]);
-
   const broadcast = useCallback((msg: RoomMessage) => {
-    channelRef.current?.postMessage(msg);
+    channelRef.current?.send(msg);
   }, []);
 
   useEffect(() => {
-    const channel = new BroadcastChannel(makeChannelName(roomCode));
-    channelRef.current = channel;
+    const transport = createTransport(roomCode);
+    channelRef.current = transport;
 
     let gotState = false;
 
-    const onMessage = (e: MessageEvent<RoomMessage>) => {
-      const msg = e.data;
+    const onMessage = (data: unknown) => {
+      const msg = data as RoomMessage;
 
       if (msg.type === "state") {
         gotState = true;
@@ -146,7 +146,7 @@ export function useRoom(
       }
     };
 
-    channel.addEventListener("message", onMessage);
+    const unsub = transport.onMessage(onMessage);
 
     const bootstrapTimer = window.setTimeout(() => {
       if (!gotState) {
@@ -166,9 +166,9 @@ export function useRoom(
     return () => {
       window.clearTimeout(bootstrapTimer);
       window.clearTimeout(joinTimer);
-      channel.removeEventListener("message", onMessage);
+      unsub();
       broadcast({ type: "leave", clientId });
-      channel.close();
+      transport.close();
       channelRef.current = null;
     };
   }, [roomCode, clientId, playerName, broadcast]);
