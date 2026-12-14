@@ -32,6 +32,7 @@ export function useRoom(
   onStrokesReceived?: (strokes: Stroke[]) => void,
   onGuessReceived?: (playerId: string, text: string) => void,
   getSnapshot?: () => { strokes: Stroke[] } | null,
+  onGuessResult?: (correct: boolean) => void,
 ) {
   const [clientId] = useState(() => getClientId());
   const [role, setRole] = useState<"drawer" | "guesser" | null>(null);
@@ -47,12 +48,19 @@ export function useRoom(
 
   const onStrokesReceivedRef = useRef(onStrokesReceived);
   const onGuessReceivedRef = useRef(onGuessReceived);
+  const onGuessResultRef = useRef(onGuessResult);
+
   useEffect(() => {
     onStrokesReceivedRef.current = onStrokesReceived;
   }, [onStrokesReceived]);
+
   useEffect(() => {
     onGuessReceivedRef.current = onGuessReceived;
   }, [onGuessReceived]);
+
+  useEffect(() => {
+    onGuessResultRef.current = onGuessResult;
+  }, [onGuessResult]);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -197,6 +205,13 @@ export function useRoom(
           if (snap) {
             transport.send({ type: "strokes:full", strokes: snap.strokes });
           }
+        }
+        return;
+      }
+
+      if (msg.type === "guess:result") {
+        if (msg.clientId === clientId) {
+          onGuessResultRef.current?.(msg.correct);
         }
         return;
       }

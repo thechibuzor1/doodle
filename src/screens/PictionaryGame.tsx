@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Canvas from '../components/Canvas';
 import Toolbar from '../components/Toolbar';
 import GuesserHUD from '../components/GuesserHUD';
@@ -57,6 +57,12 @@ export default function PictionaryGame({
   const receiveGuessRef = useRef<(playerId: string, text: string) => void>(() => { });
   const getSnapshotRef = useRef<(() => { strokes: Stroke[] } | null) | null>(null);
 
+  const [wrongSeq, setWrongSeq] = useState(0);
+  const handleGuessResult = useCallback((correct: boolean) => {
+    if (!correct) setWrongSeq((n) => n + 1);
+  }, []);
+
+
   // --- Room connection ---
   const { clientId, role, session, broadcast, setSessionAsDrawer } = useRoom(
     roomCode,
@@ -64,6 +70,7 @@ export default function PictionaryGame({
     (strokes) => setStrokesRef.current(strokes),
     (playerId, text) => receiveGuessRef.current(playerId, text),
     () => getSnapshotRef.current?.() ?? null,
+    handleGuessResult
   );
 
   // --- Canvas state ---
@@ -127,14 +134,13 @@ export default function PictionaryGame({
   }, [role, getStrokes]);
 
   // --- Game session ---
-  const {
-    secondsLeft,
-    startGame,
-    beginDrawing,
-    endRound,
-    nextRound,
-    receiveGuess,
-  } = useGameSession(session, role, setSessionAsDrawer);
+  const { secondsLeft, startGame, beginDrawing, endRound, nextRound, receiveGuess } =
+    useGameSession(
+      session,
+      role,
+      setSessionAsDrawer,
+      (cid, correct) => broadcast({ type: 'guess:result', clientId: cid, correct }),
+    );
 
   // Bind receiveGuess into the wrapper.
   useEffect(() => {
@@ -170,13 +176,13 @@ export default function PictionaryGame({
 
   // Clear canvas on round start (drawer only; guessers get it via broadcast).
   useEffect(() => {
-    if (!session || session.phase !== 'drawing') return;
+    if (!session || session.phase !== 'reveal') return;
     if (role === 'drawer') {
       clear();
       broadcast({ type: 'strokes:full', strokes: [] });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.roundIndex, session?.phase]);
+  }, [session?.roundIndex, session?.phase, role]);
 
   // --- Sounds ---
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
@@ -636,6 +642,7 @@ export default function PictionaryGame({
             broadcast({ type: 'guess', clientId, text });
           }}
           secondsLeft={secondsLeft}
+          wrongSeq={wrongSeq}
         />
       )}
 

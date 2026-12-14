@@ -10,6 +10,7 @@ type Props = {
   secondsLeft: number | null;
   soundOn?: boolean;
   onToggleSound?: () => void;
+  wrongSeq?: number;
 };
 
 export default function GuesserHUD({
@@ -19,6 +20,7 @@ export default function GuesserHUD({
   secondsLeft,
   soundOn = true,
   onToggleSound,
+  wrongSeq = 0,
 }: Props) {
   const theme = useTheme();
   const dark = theme === 'dark';
@@ -59,11 +61,15 @@ export default function GuesserHUD({
     if (!trimmed) return;
     onGuess(trimmed);
     setText('');
-
-    if (session.phase === 'drawing') {
-      triggerWrongShake();
-    }
+    // Don't shake here — wait for the result.
   };
+
+  const lastWrongSeqRef = useRef(wrongSeq);
+  useEffect(() => {
+    if (wrongSeq === lastWrongSeqRef.current) return;
+    lastWrongSeqRef.current = wrongSeq;
+    triggerWrongShake();
+  }, [wrongSeq]);
 
   const sorted = [...session.players].sort((a, b) => b.score - a.score);
   const me = session.players.find((p) => p.id === clientId);
@@ -132,8 +138,8 @@ export default function GuesserHUD({
       {/* Scoreboard: always visible on md+, scrollable for long player lists */}
       <div
         className={`fixed right-3 top-24 z-10 hidden max-h-[calc(100dvh-13rem)] w-48 overflow-y-auto overscroll-contain rounded-xl border-2 px-2.5 pb-2.5 ${inkBorder} ${hardShadowSm} md:block ${dark
-            ? 'bg-neutral-900/95 text-neutral-100'
-            : 'bg-[#FFFDF7]/95 text-stone-900'
+          ? 'bg-neutral-900/95 text-neutral-100'
+          : 'bg-[#FFFDF7]/95 text-stone-900'
           }`}
       >
         <div
@@ -150,10 +156,10 @@ export default function GuesserHUD({
               <li
                 key={p.id}
                 className={`flex items-center justify-between rounded-lg px-1.5 py-0.5 text-xs ${isMe
-                    ? dark
-                      ? 'bg-amber-400/15 text-amber-300'
-                      : 'bg-amber-200/80 text-stone-950'
-                    : ''
+                  ? dark
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'bg-amber-200/80 text-stone-950'
+                  : ''
                   }`}
               >
                 <span className="min-w-0 truncate font-semibold">

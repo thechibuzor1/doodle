@@ -17,6 +17,7 @@ export function useGameSession(
   session: RoomSession | null,
   role: "drawer" | "guesser" | null,
   setSessionAsDrawer: (next: RoomSession) => void,
+  broadcastGuessResult?: (clientId: string, correct: boolean) => void,
 ) {
   const [now, setNow] = useState(() => Date.now());
   const [guessHistoryByRound, setGuessHistoryByRound] = useState<
@@ -109,7 +110,6 @@ export function useGameSession(
     const nextPlayer = session.players[(safeIdx + 1) % session.players.length];
 
     const word = pickWord(session.difficulty, new Set(session.usedWords));
- 
 
     const nextPlayers = session.players.map((p) => ({
       ...p,
@@ -168,11 +168,14 @@ export function useGameSession(
         return { ...prev, [round]: [...existing, { playerId, text, correct }] };
       });
 
+      // NEW: tell the guesser whether their guess was right.
+      broadcastGuessResult?.(playerId, correct);
+
       if (correct) {
         endRound("guessed", playerId);
       }
     },
-    [session, role, endRound],
+    [session, role, endRound, broadcastGuessResult],
   );
 
   return {

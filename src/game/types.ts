@@ -40,4 +40,5 @@ export type RoomMessage =
   | { type: "requestState"; clientId: string }
   | { type: "state"; session: RoomSession }
   | { type: "strokes:full"; strokes: Stroke[] }
-  | { type: "guess"; clientId: string; text: string };
+  | { type: "guess"; clientId: string; text: string }
+  | { type: "guess:result"; clientId: string; correct: boolean };
