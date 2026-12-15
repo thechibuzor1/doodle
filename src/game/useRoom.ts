@@ -76,6 +76,23 @@ export function useRoom(
     let gotState = false;
     let hasBootstrapped = false;
 
+    // Debounced broadcast for tie-breaker merges — coalesces multiple
+    // peer merges into a single state message, preventing flicker.
+    let pendingMergeState: RoomSession | null = null;
+    let pendingMergeTimer: number | null = null;
+
+    const scheduleMergeBroadcast = (next: RoomSession) => {
+      pendingMergeState = next;
+      if (pendingMergeTimer !== null) return;
+      pendingMergeTimer = window.setTimeout(() => {
+        if (pendingMergeState) {
+          transport.send({ type: "state", session: pendingMergeState });
+          pendingMergeState = null;
+        }
+        pendingMergeTimer = null;
+      }, 80);
+    };
+
     const applyRemoteSession = (remote: RoomSession) => {
       gotState = true;
       const nextRole = remote.drawerId === clientId ? "drawer" : "guesser";
@@ -91,7 +108,8 @@ export function useRoom(
       if (msg.type === "state") {
         const local = sessionRef.current;
 
-        // Tie-breaker: both devices bootstrapped locally before WS finished connecting.
+        // Tie-breaker: both devices bootstrapped locally before WS finished
+        // connecting. The lowest clientId wins the drawer role.
         if (
           local &&
           !local.started &&
@@ -100,30 +118,35 @@ export function useRoom(
           msg.session.drawerId !== clientId
         ) {
           if (clientId < msg.session.drawerId) {
+            // I win — merge the peer into my players and broadcast (debounced).
             const peer = msg.session.players.find(
               (p) => p.id === msg.session.drawerId,
             );
-            if (peer && !local.players.some((p) => p.id === peer.id)) {
-              const mergedPlayers: Player[] = [
-                ...local.players,
-                { ...peer, role: "guesser", connected: true },
-              ];
-              const next: RoomSession = {
-                ...local,
-                players: mergedPlayers,
-                totalRounds: Math.max(
-                  2,
-                  mergedPlayers.length * (local.turnsPerPlayer ?? 2),
-                ),
-              };
-              sessionRef.current = next;
-              setSession(next);
-              transport.send({ type: "state", session: next });
-            } else {
-              transport.send({ type: "state", session: local });
+            if (peer) {
+              const current = sessionRef.current ?? local;
+              if (!current.players.some((p) => p.id === peer.id)) {
+                const mergedPlayers: Player[] = [
+                  ...current.players,
+                  { ...peer, role: "guesser", connected: true },
+                ];
+                const next: RoomSession = {
+                  ...current,
+                  players: mergedPlayers,
+                  totalRounds: Math.max(
+                    2,
+                    mergedPlayers.length * (current.turnsPerPlayer ?? 2),
+                  ),
+                };
+                sessionRef.current = next;
+                setSession(next);
+                scheduleMergeBroadcast(next);
+              } else {
+                scheduleMergeBroadcast(current);
+              }
             }
             return;
           }
+          // else — I lose. Fall through to accept remote.
         }
 
         applyRemoteSession(msg.session);
@@ -131,7 +154,11 @@ export function useRoom(
       }
 
       if (msg.type === "join") {
-        if (roleRef.current === "drawer" && sessionRef.current) {
+        // Use sessionRef.current.drawerId rather than roleRef.current,
+        // so the drawer processes joins even during bootstrap (before
+        // roleRef is updated via useEffect).
+        const currentDrawer = sessionRef.current?.drawerId;
+        if (currentDrawer === clientId && sessionRef.current) {
           const s = sessionRef.current;
           if (!s.players.some((p) => p.id === msg.clientId)) {
             const newPlayers: Player[] = [
@@ -146,8 +173,7 @@ export function useRoom(
             ];
 
             const isPublic = s.roomCode.trim().toUpperCase() === "PUBLIC";
-            const shouldExtend =
-              s.started && s.phase !== "over" && isPublic;
+            const shouldExtend = s.started && s.phase !== "over" && isPublic;
 
             const next: RoomSession = {
               ...s,
@@ -173,8 +199,6 @@ export function useRoom(
           const s = sessionRef.current;
           const drawerLeft = msg.clientId === s.drawerId;
 
-          // Process if we're the drawer (normal leave of a guesser) OR
-          // the drawer just left (someone has to take over).
           if (drawerLeft || roleRef.current === "drawer") {
             const remaining = s.players.filter((p) => p.id !== msg.clientId);
             if (remaining.length === 0) return;
@@ -197,7 +221,6 @@ export function useRoom(
                 s.phase === "result" ||
                 s.phase === "over"
               ) {
-                // Mid-game or game-over: drop back to lobby for a fresh game.
                 next = {
                   ...next,
                   drawerId: nextDrawer.id,
@@ -211,7 +234,6 @@ export function useRoom(
                   started: false,
                 };
               } else {
-                // Lobby: just hand over the drawer role.
                 next = {
                   ...next,
                   drawerId: nextDrawer.id,
@@ -271,13 +293,13 @@ export function useRoom(
     const unsub = transport.onMessage(onMessage);
 
     const unsubOpen = transport.onOpen(() => {
-      // Fires on first open AND every reconnect.
       transport.send({ type: "join", clientId, name: playerName });
       transport.send({ type: "requestState", clientId });
 
       if (!hasBootstrapped) {
         hasBootstrapped = true;
-        // Give the room a moment to respond with state before claiming drawer.
+        // Random jitter avoids simultaneous bootstraps from multiple clients.
+        const delay = 800 + Math.random() * 400; // 800–1200ms
         window.setTimeout(() => {
           if (!gotState && !sessionRef.current) {
             const init = initialState(roomCode, clientId, playerName);
@@ -287,13 +309,14 @@ export function useRoom(
             setRole("drawer");
             transport.send({ type: "state", session: init });
           }
-        }, 500);
+        }, delay);
       }
     });
 
     return () => {
       unsub();
       unsubOpen();
+      if (pendingMergeTimer !== null) clearTimeout(pendingMergeTimer);
       transport.send({ type: "leave", clientId });
       transport.close();
       channelRef.current = null;
