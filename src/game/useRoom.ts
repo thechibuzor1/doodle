@@ -20,6 +20,7 @@ const initialState = (
   currentWord: "",
   timerEnd: null,
   resultEndsAt: null,    
+  revealEndsAt: null,
   roundOutcome: null,
   winnerId: null,
   started: false,

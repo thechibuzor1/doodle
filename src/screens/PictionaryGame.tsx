@@ -134,13 +134,14 @@ export default function PictionaryGame({
   }, [role, getStrokes]);
 
   // --- Game session ---
-  const { secondsLeft, resultCountdown, startGame, beginDrawing, endRound, receiveGuess } =
+  const { secondsLeft, resultCountdown, revealCountdown, startGame, beginDrawing, endRound, receiveGuess } =
     useGameSession(
       session,
       role,
       setSessionAsDrawer,
       (cid, correct) => broadcast({ type: 'guess:result', clientId: cid, correct }),
     );
+
 
   // Bind receiveGuess into the wrapper.
   useEffect(() => {
@@ -242,17 +243,195 @@ export default function PictionaryGame({
   const activeDifficulty: Difficulty = session?.difficulty ?? 'easy';
   const activeTurns = session?.turnsPerPlayer ?? 2;
 
+  // Sync tick / GO! sound effects with revealCountdown from useGameSession
+  const prevRevealCountdownRef = useRef<number | null>(null);
+  const isReveal = session?.phase === 'reveal';
+
+  useEffect(() => {
+    if (!isReveal) {
+      prevRevealCountdownRef.current = null;
+      return;
+    }
+
+    const prev = prevRevealCountdownRef.current;
+    prevRevealCountdownRef.current = revealCountdown;
+
+    if (prev === null) {
+      if (soundOn && revealCountdown > 0) {
+        sfx.tick();
+      }
+      return;
+    }
+
+    if (prev !== revealCountdown && soundOn) {
+      if (revealCountdown > 0) {
+        sfx.tick();
+      } else if (prev > 0 && revealCountdown <= 0) {
+        sfx.go();
+      }
+    }
+  }, [isReveal, revealCountdown, soundOn]);
+
+  // --- Cold-start timer & /health wake-up ping while joining ---
+  const [joinElapsedSec, setJoinElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (session && role) return;
+
+    const start = Date.now();
+    const interval = window.setInterval(() => {
+      setJoinElapsedSec(Math.floor((Date.now() - start) / 1000));
+    }, 500);
+
+    const wsUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
+    let healthUrl: string | null = null;
+    if (wsUrl) {
+      try {
+        const parsed = new URL(wsUrl);
+        parsed.protocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
+        parsed.pathname = '/health';
+        parsed.search = '';
+        healthUrl = parsed.toString();
+      } catch {
+        healthUrl = null;
+      }
+    }
+
+    const pingServer = () => {
+      if (!healthUrl) return;
+      fetch(healthUrl, { cache: 'no-store' }).catch(() => { });
+    };
+
+    pingServer();
+    const wakeInterval = window.setInterval(pingServer, 5000);
+
+    return () => {
+      window.clearInterval(interval);
+      window.clearInterval(wakeInterval);
+      setJoinElapsedSec(0);
+    };
+  }, [session, role]);
+
   // --- Loading ---
   if (!session || !role) {
+    const isWaking = joinElapsedSec >= 5;
+    const isSlow = joinElapsedSec >= 15;
+    const tips = [
+      'Sharpening virtual pencils…',
+      'Waking up the game server…',
+      'Warming up the inkwell…',
+      'Syncing room state…',
+      'Almost ready to sketch…',
+    ];
+    const activeTip = tips[Math.floor(joinElapsedSec / 4) % tips.length];
+
     return (
       <div
         style={dotGridStyle}
-        className={`flex min-h-screen items-center justify-center ${dark ? 'text-neutral-100' : 'text-stone-900'
+        className={`flex min-h-screen items-center justify-center px-6 py-12 ${dark ? 'text-neutral-100' : 'text-stone-900'
           }`}
       >
-        <div className="text-center">
-          <p className="text-sm opacity-60">Joining room…</p>
-          <p className="mt-2 text-2xl font-black tracking-widest">{roomCode}</p>
+        <style>{`
+          @keyframes doodleBounce {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(-6deg); }
+          }
+          @keyframes stripeSlide {
+            0% { background-position: 0 0; }
+            100% { background-position: 36px 0; }
+          }
+          .animate-doodle-bounce {
+            animation: doodleBounce 1.1s cubic-bezier(0.36, 0, 0.24, 1) infinite;
+          }
+          .animate-stripe-slide {
+            background-image: repeating-linear-gradient(
+              -45deg,
+              transparent,
+              transparent 8px,
+              rgba(28, 25, 23, 0.14) 8px,
+              rgba(28, 25, 23, 0.14) 16px
+            );
+            background-size: 36px 36px;
+            animation: stripeSlide 0.85s linear infinite;
+          }
+        `}</style>
+
+        <div
+          className={`w-full max-w-md rounded-3xl border-2 p-7 text-center ${inkBorder} ${hardShadow} ${dark ? 'bg-neutral-900' : 'bg-white'
+            }`}
+        >
+          <div className="mb-5 flex items-center justify-center gap-2.5">
+            {[
+              { emoji: '✏️', bg: 'bg-amber-300', delay: '0ms' },
+              { emoji: '🎨', bg: 'bg-sky-300', delay: '140ms' },
+              { emoji: '⚡', bg: 'bg-emerald-300', delay: '280ms' },
+            ].map((item, i) => (
+              <div
+                key={i}
+                style={{ animationDelay: item.delay }}
+                className={`animate-doodle-bounce flex h-12 w-12 items-center justify-center rounded-2xl border-2 text-xl ${inkBorder} ${hardShadowSm} ${item.bg}`}
+              >
+                {item.emoji}
+              </div>
+            ))}
+          </div>
+
+          <span
+            className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-[11px] font-black uppercase tracking-wider ${inkBorder} ${isWaking
+                ? 'bg-amber-300 text-stone-950'
+                : 'bg-sky-300 text-stone-950'
+              }`}
+          >
+            {isWaking ? `Waking Server · ${joinElapsedSec}s` : 'Joining Room'}
+          </span>
+
+          <p className="mt-1 text-3xl font-black tracking-[0.22em]">
+            {roomCode}
+          </p>
+
+          <div
+            className={`mx-auto mt-5 h-3.5 w-full overflow-hidden rounded-full border-2 ${inkBorder} ${dark ? 'bg-neutral-800' : 'bg-stone-100'
+              }`}
+          >
+            <div
+              className={`animate-stripe-slide h-full rounded-full transition-all duration-700 ${isSlow
+                  ? 'w-[88%] bg-amber-400'
+                  : isWaking
+                    ? 'w-[62%] bg-amber-300'
+                    : 'w-[32%] bg-sky-400'
+                }`}
+            />
+          </div>
+
+          <p
+            key={activeTip}
+            className={`mt-4 text-sm font-black ${dark ? 'text-neutral-200' : 'text-stone-800'
+              }`}
+          >
+            {activeTip}
+          </p>
+
+          <p className="mt-1.5 text-xs font-medium opacity-60">
+            {isSlow
+              ? 'Still spinning up from sleep—thanks for hanging tight!'
+              : isWaking
+                ? 'Server wake-up after idle can take 10–30 seconds.'
+                : 'Connecting to room and syncing players…'}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              sfx.pop();
+              onExit();
+            }}
+            className={`mt-6 w-full rounded-xl border-2 py-2.5 text-xs font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+                ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+              }`}
+          >
+            ← Leave Room
+          </button>
         </div>
       </div>
     );
@@ -468,7 +647,7 @@ export default function PictionaryGame({
   // ---------- IN-GAME ----------
   const drawer = session.players.find((p) => p.id === session.drawerId);
   const drawerPlayer = session.players.find((p) => p.id === clientId);
-  const isReveal = session.phase === 'reveal';
+
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
@@ -650,36 +829,93 @@ export default function PictionaryGame({
       {isReveal && role === 'drawer' && (
         <div
           style={dotGridStyle}
-          className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
+          className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-4 py-6 sm:px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
             }`}
         >
+          <style>{`
+            @keyframes countdownPop {
+              0% { transform: scale(1.45) rotate(-6deg); opacity: 0; }
+              55% { transform: scale(0.92) rotate(2deg); opacity: 1; }
+              100% { transform: scale(1) rotate(0deg); opacity: 1; }
+            }
+            @keyframes ringPulse {
+              0% { transform: scale(0.95); opacity: 0.65; }
+              100% { transform: scale(1.42); opacity: 0; }
+            }
+            @keyframes wordReveal {
+              0% { transform: scale(0.88) rotate(-3deg) translateY(10px); opacity: 0; }
+              100% { transform: scale(1) rotate(-1deg) translateY(0); opacity: 1; }
+            }
+            .animate-countdown-pop {
+              animation: countdownPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            .animate-ring-pulse {
+              animation: ringPulse 900ms cubic-bezier(0, 0, 0.2, 1) both;
+            }
+            .animate-word-reveal {
+              animation: wordReveal 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+          `}</style>
+
           <div className="w-full max-w-md text-center">
             <span
-              className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} bg-sky-300 text-stone-950`}
+              className={`mb-3 inline-block rounded-full border-2 px-4 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} bg-sky-300 text-stone-950`}
             >
               Round {session.roundIndex + 1} of {session.totalRounds}
             </span>
-            <h2 className="mb-6 text-3xl font-black">Your word is</h2>
+
+            <h2 className="mb-4 text-2xl font-black tracking-tight sm:text-3xl">
+              Your word is
+            </h2>
+
+            {/* Secret word card */}
             <div
-              className={`mb-6 rounded-3xl border-2 p-8 -rotate-1 ${inkBorder} ${hardShadow} ${dark ? 'bg-neutral-900' : 'bg-white'
+              className={`animate-word-reveal mb-6 rounded-3xl border-2 p-6 sm:p-8 ${inkBorder} ${hardShadow} ${dark ? 'bg-neutral-900' : 'bg-white'
                 }`}
             >
-              <p className="text-4xl font-black uppercase tracking-wide text-amber-500">
+              <p className="break-words text-3xl font-black uppercase tracking-wide text-amber-500 sm:text-4xl">
                 {session.currentWord}
               </p>
             </div>
+
+            {/* Big animated countdown */}
+            <div className="relative mx-auto mb-6 flex h-28 w-28 items-center justify-center sm:h-32 sm:w-32">
+              <div
+                key={`ring-${revealCountdown}`}
+                className={`animate-ring-pulse pointer-events-none absolute inset-0 rounded-full border-4 ${revealCountdown <= 1
+                  ? 'border-emerald-400'
+                  : revealCountdown === 2
+                    ? 'border-rose-400'
+                    : 'border-amber-400'
+                  }`}
+              />
+              <div
+                key={revealCountdown}
+                className={`animate-countdown-pop flex h-24 w-24 items-center justify-center rounded-full border-4 text-5xl font-black tabular-nums sm:h-28 sm:w-28 sm:text-6xl ${inkBorder} ${hardShadow} ${revealCountdown <= 0
+                  ? 'bg-emerald-300 text-stone-950'
+                  : revealCountdown === 1
+                    ? 'bg-rose-400 text-stone-950'
+                    : 'bg-amber-300 text-stone-950'
+                  }`}
+              >
+                {revealCountdown > 0 ? revealCountdown : 'GO!'}
+              </div>
+            </div>
+
             <p
-              className={`mb-6 text-sm font-semibold ${dark ? 'text-neutral-300' : 'text-stone-600'
+              className={`mb-5 text-xs font-bold uppercase tracking-wider sm:text-sm ${dark ? 'text-neutral-300' : 'text-stone-600'
                 }`}
             >
-              Guessers are waiting. Start drawing!
+              Guessers are waiting. Get ready!
             </p>
+
             <button
+              type="button"
               onClick={() => {
                 sfx.pop();
                 beginDrawing();
               }}
-              className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
+              className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
                 ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
                 : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
                 }`}
@@ -694,15 +930,69 @@ export default function PictionaryGame({
       {isReveal && role === 'guesser' && (
         <div
           style={dotGridStyle}
-          className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
+          className={`fixed inset-0 z-20 flex flex-col items-center justify-center px-4 py-6 text-center sm:px-6 ${dark ? 'text-neutral-100' : 'text-stone-900'
             }`}
         >
-          <p className="text-sm uppercase tracking-wider opacity-60">
+          <style>{`
+            @keyframes countdownPop {
+              0% { transform: scale(1.45) rotate(-6deg); opacity: 0; }
+              55% { transform: scale(0.92) rotate(2deg); opacity: 1; }
+              100% { transform: scale(1) rotate(0deg); opacity: 1; }
+            }
+            @keyframes ringPulse {
+              0% { transform: scale(0.95); opacity: 0.65; }
+              100% { transform: scale(1.42); opacity: 0; }
+            }
+            .animate-countdown-pop {
+              animation: countdownPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            .animate-ring-pulse {
+              animation: ringPulse 900ms cubic-bezier(0, 0, 0.2, 1) both;
+            }
+          `}</style>
+
+          <span
+            className={`mb-4 inline-block rounded-full border-2 px-4 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} bg-sky-300 text-stone-950`}
+          >
             Round {session.roundIndex + 1} of {session.totalRounds}
-          </p>
-          <h2 className="mt-2 text-2xl font-black">
-            {drawer?.name ?? 'The drawer'} is getting ready…
+          </span>
+
+          <h2 className="mb-8 text-2xl font-black tracking-tight sm:text-4xl">
+            <span className="text-amber-500">
+              {drawer?.name ?? 'The drawer'}
+            </span>{' '}
+            is getting ready…
           </h2>
+
+          {/* Big animated countdown */}
+          <div className="relative flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44">
+            <div
+              key={`ring-${revealCountdown}`}
+              className={`animate-ring-pulse pointer-events-none absolute inset-0 rounded-full border-4 ${revealCountdown <= 1
+                ? 'border-emerald-400'
+                : revealCountdown === 2
+                  ? 'border-rose-400'
+                  : 'border-amber-400'
+                }`}
+            />
+            <div
+              key={revealCountdown}
+              className={`animate-countdown-pop flex h-32 w-32 items-center justify-center rounded-full border-4 text-6xl font-black tabular-nums sm:h-40 sm:w-40 sm:text-7xl ${inkBorder} ${hardShadow} ${revealCountdown <= 0
+                ? 'bg-emerald-300 text-stone-950'
+                : revealCountdown === 1
+                  ? 'bg-rose-400 text-stone-950'
+                  : 'bg-amber-300 text-stone-950'
+                }`}
+            >
+              {revealCountdown > 0 ? revealCountdown : 'GO!'}
+            </div>
+          </div>
+
+          <p
+            className={`mt-6 text-xs font-bold uppercase tracking-widest opacity-65 sm:text-sm`}
+          >
+            {revealCountdown > 0 ? 'Eyes on the canvas!' : 'Guess fast!'}
+          </p>
         </div>
       )}
 

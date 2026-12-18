@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Difficulty, RoomSession } from "./types";
 import { pickWord } from "./words";
 
-const ROUND_MS = 20_000;
+const ROUND_MS = 30_000;
 const DEFAULT_TURNS_PER_PLAYER = 2;
 const RESULT_MS = 3_000;
+const REVEAL_MS = 3_000;
 
 type Setup = {
   difficulty: Difficulty;
@@ -49,6 +50,7 @@ export function useGameSession(
         usedWords: [...session.usedWords, word],
         timerEnd: null,
         resultEndsAt: null,
+        revealEndsAt: Date.now() + REVEAL_MS,
         roundOutcome: null,
         winnerId: null,
         started: true,
@@ -64,6 +66,7 @@ export function useGameSession(
       ...session,
       phase: "drawing",
       timerEnd: Date.now() + ROUND_MS,
+      revealEndsAt: null,  
       resultEndsAt: null,
     });
     setNow(Date.now());
@@ -96,6 +99,7 @@ export function useGameSession(
         phase: "result",
         players: nextPlayers,
         timerEnd: null,
+        revealEndsAt: null,  
         resultEndsAt: Date.now() + RESULT_MS,
         roundOutcome: outcome,
         winnerId,
@@ -146,6 +150,7 @@ export function useGameSession(
       players: nextPlayers,
       timerEnd: null,
       resultEndsAt: null,
+      revealEndsAt: Date.now() + REVEAL_MS,
       roundOutcome: null,
       winnerId: null,
     });
@@ -207,6 +212,37 @@ export function useGameSession(
       ? Math.max(0, Math.ceil((session.timerEnd - now) / 1000))
       : null;
 
+  // Tick during reveal phase for countdown display.
+  useEffect(() => {
+    if (session?.phase !== "reveal") return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [session?.phase, session?.roundIndex]);
+
+  // Derived countdown for the reveal screen.
+  const revealCountdown =
+    session?.phase === "reveal" && session.revealEndsAt
+      ? Math.max(0, Math.ceil((session.revealEndsAt - now) / 1000))
+      : 0;
+
+  // Auto-advance from reveal phase (drawer only).
+  useEffect(() => {
+    if (session?.phase !== "reveal") return;
+    if (role !== "drawer") return;
+    const endsAt = session.revealEndsAt;
+    if (!endsAt) return;
+
+    const tick = () => {
+      if (Date.now() >= endsAt) {
+        beginDrawing();
+      }
+    };
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [session?.phase, session?.revealEndsAt, role, beginDrawing]);
+
   const receiveGuess = useCallback(
     (playerId: string, text: string) => {
       if (!session || role !== "drawer" || session.phase !== "drawing") return;
@@ -232,6 +268,7 @@ export function useGameSession(
   return {
     secondsLeft,
     resultCountdown,
+    revealCountdown,
     guessHistory,
     startGame,
     beginDrawing,

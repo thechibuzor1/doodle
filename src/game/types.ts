@@ -33,6 +33,7 @@ export type RoomSession = {
   turnsPerPlayer: number;
   usedWords: string[];
   resultEndsAt: number | null; 
+  revealEndsAt: number | null;
 };
 
 export type RoomMessage =

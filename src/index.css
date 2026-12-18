@@ -11,3 +11,28 @@ html, body, #root {
   25% { transform: translateX(-50%) translateX(-6px); }
   75% { transform: translateX(-50%) translateX(6px); }
 }
+
+ 
+@keyframes countdownPop {
+    0% { transform: scale(1.45) rotate(-6deg); opacity: 0; }
+    55% { transform: scale(0.92) rotate(2deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+@keyframes ringPulse {
+  0% { transform: scale(0.95); opacity: 0.65; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+@keyframes wordReveal {
+  0% { transform: scale(0.88) rotate(-3deg) translateY(10px); opacity: 0; }
+  100% { transform: scale(1) rotate(-1deg) translateY(0); opacity: 1; }
+}
+.animate-countdown-pop {
+  animation: countdownPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-ring-pulse {
+  animation: ringPulse 900ms cubic-bezier(0, 0, 0.2, 1) both;
+}
+.animate-word-reveal {
+  animation: wordReveal 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+  

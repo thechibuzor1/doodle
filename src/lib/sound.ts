@@ -67,8 +67,13 @@ function playTone(
 
 export const sfx = {
   pop: () => playTone(520, 0.07, "triangle", 0.1, 0, 740),
-  tick: () => playTone(880, 0.045, "sine", 0.06),
+  tick: () => playTone(760, 0.055, "triangle", 0.08, 0, 420),
   urgentTick: () => playTone(1120, 0.06, "square", 0.06),
+  go: () => {
+    playTone(523.25, 0.14, "triangle", 0.09, 0);
+    playTone(659.25, 0.14, "triangle", 0.09, 0.045);
+    playTone(783.99, 0.14, "triangle", 0.09, 0.09);
+  },
   guessed: () => {
     playTone(523.25, 0.14, "triangle", 0.14, 0); // C5
     playTone(659.25, 0.14, "triangle", 0.14, 0.09); // E5

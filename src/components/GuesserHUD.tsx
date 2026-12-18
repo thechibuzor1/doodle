@@ -74,6 +74,10 @@ export default function GuesserHUD({
   const sorted = [...session.players].sort((a, b) => b.score - a.score);
   const me = session.players.find((p) => p.id === clientId);
 
+  const isTouchPrimary =
+    typeof window !== "undefined" &&
+    window.matchMedia("(pointer: coarse)").matches;
+
   return (
     <>
       {/* Top bar: round + mobile score pill + timer + sound toggle */}
@@ -207,7 +211,12 @@ export default function GuesserHUD({
                 }
               }}
               placeholder="Your guess…"
-              autoFocus
+              autoFocus={!isTouchPrimary}
+              inputMode="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className={`min-w-0 flex-1 rounded-lg border-2 px-2.5 py-1.5 text-sm font-semibold outline-none transition-colors ${shaking
                 ? 'guess-shake border-rose-500 ring-2 ring-rose-400/50'
                 : `${inkBorder} focus:border-amber-400`
