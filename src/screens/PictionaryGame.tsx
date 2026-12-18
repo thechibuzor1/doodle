@@ -134,7 +134,7 @@ export default function PictionaryGame({
   }, [role, getStrokes]);
 
   // --- Game session ---
-  const { secondsLeft, startGame, beginDrawing, endRound, nextRound, receiveGuess } =
+  const { secondsLeft, resultCountdown, startGame, beginDrawing, endRound, receiveGuess } =
     useGameSession(
       session,
       role,
@@ -272,7 +272,7 @@ export default function PictionaryGame({
               sfx.pop();
               onExit();
             }}
-            className="mb-5 text-xs font-black uppercase tracking-wider opacity-60 hover:opacity-100"
+            className="mb-5 text-xs font-black uppercase tracking-wider opacity-60 hover:opacity-100 active:opacity-40 transition-opacity"
           >
             ← Leave
           </button>
@@ -707,29 +707,35 @@ export default function PictionaryGame({
       )}
 
       {/* Result overlay */}
-      {session.phase === 'result' && (
+      {session.phase === "result" && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
-          {session.roundOutcome === 'guessed' && <GuessedConfetti />}
+          {session.roundOutcome === "guessed" && <GuessedConfetti />}
           <div
-            className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark
-              ? 'bg-neutral-900 text-neutral-100'
-              : 'bg-[#FFFDF7] text-stone-900'
+            className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark ? "bg-neutral-900 text-neutral-100" : "bg-[#FFFDF7] text-stone-900"
               }`}
           >
+            <style>{`
+        @keyframes popIn {
+          0% { transform: scale(0.5); opacity: 0; }
+          60% { transform: scale(1.15); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+      `}</style>
+
             <span
-              className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${session.roundOutcome === 'guessed'
-                ? 'bg-emerald-300 text-stone-950'
-                : 'bg-amber-300 text-stone-950'
+              className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider ${inkBorder} ${session.roundOutcome === "guessed"
+                ? "bg-emerald-300 text-stone-950"
+                : "bg-amber-300 text-stone-950"
                 }`}
             >
-              {session.roundOutcome === 'guessed' ? 'Nailed It! 🎉' : 'Time Up'}
+              {session.roundOutcome === "guessed" ? "Nailed It! 🎉" : "Time Up"}
             </span>
             <h3 className="text-2xl font-black">
-              {session.roundOutcome === 'guessed'
-                ? `${session.players.find((p) => p.id === session.winnerId)
-                  ?.name ?? 'Someone'
+              {session.roundOutcome === "guessed"
+                ? `${session.players.find((p) => p.id === session.winnerId)?.name ??
+                "Someone"
                 } got it!`
-                : 'Nobody guessed it'}
+                : "Nobody guessed it"}
             </h3>
             <p className="mt-2 text-xs font-extrabold uppercase tracking-wider opacity-60">
               The word was
@@ -744,7 +750,7 @@ export default function PictionaryGame({
                 .map((p) => (
                   <div
                     key={p.id}
-                    className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${dark ? 'bg-neutral-950' : 'bg-white'
+                    className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${dark ? "bg-neutral-950" : "bg-white"
                       }`}
                   >
                     <span className="font-bold">{p.name}</span>
@@ -755,22 +761,49 @@ export default function PictionaryGame({
                 ))}
             </div>
 
-            {role === 'drawer' && (
-              <button
-                onClick={() => {
-                  sfx.pop();
-                  nextRound();
-                }}
-                className={`w-full rounded-2xl border-2 py-3.5 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
-                  ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                  : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-                  }`}
-              >
-                {session.roundIndex + 1 >= session.totalRounds
-                  ? 'See Final Scores →'
-                  : 'Next Round →'}
-              </button>
-            )}
+            {/* Auto-advance countdown */}
+            <div
+              className={`w-full rounded-2xl border-2 py-3.5 text-center text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${role === "drawer"
+                ? dark
+                  ? "bg-amber-400 text-stone-950"
+                  : "bg-stone-900 text-amber-300"
+                : dark
+                  ? "bg-neutral-800 text-neutral-300"
+                  : "bg-stone-100 text-stone-600"
+                }`}
+            >
+              {session.roundIndex + 1 >= session.totalRounds ? (
+                resultCountdown > 0 ? (
+                  <>
+                    <span className="opacity-70">Final scores in </span>
+                    <span
+                      key={resultCountdown}
+                      className="inline-block"
+                      style={{ animation: "popIn 0.3s ease-out" }}
+                    >
+                      {resultCountdown}
+                    </span>
+                    <span className="opacity-70">…</span>
+                  </>
+                ) : (
+                  "Loading final scores…"
+                )
+              ) : resultCountdown > 0 ? (
+                <>
+                  <span className="opacity-70">Next round in </span>
+                  <span
+                    key={resultCountdown}
+                    className="inline-block"
+                    style={{ animation: "popIn 0.3s ease-out" }}
+                  >
+                    {resultCountdown}
+                  </span>
+                  <span className="opacity-70">…</span>
+                </>
+              ) : (
+                "Starting…"
+              )}
+            </div>
           </div>
         </div>
       )}

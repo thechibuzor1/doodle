@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTheme } from '../lib/themeContext';
 import PictionaryGame from './PictionaryGame';
+import { BTN_PRESS } from '../lib/buttonStyles';
 
 type Props = {
   roomCode: string;
@@ -56,7 +57,7 @@ export default function PictionaryScreen({ roomCode, onExit }: Props) {
       <div className="w-full max-w-md">
         <button
           onClick={onExit}
-          className="mb-5 text-xs font-black uppercase tracking-wider opacity-60 hover:opacity-100"
+          className="mb-5 text-xs font-black uppercase tracking-wider opacity-60 hover:opacity-100 active:opacity-40 transition-opacity"
         >
           ← Leave
         </button>
@@ -99,7 +100,7 @@ export default function PictionaryScreen({ roomCode, onExit }: Props) {
           <button
             onClick={submit}
             disabled={draft.trim().length === 0}
-            className={`w-full rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${
+            className={`w-full rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all ${BTN_PRESS} ${inkBorder} ${hardShadowSm} ${
               draft.trim().length === 0
                 ? 'cursor-not-allowed opacity-40'
                 : ''

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTheme } from '../lib/themeContext';
+import { BTN_PRESS } from '../lib/buttonStyles';
 
 type Props = {
   onCreateRoom: () => void;
@@ -75,7 +76,7 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom, onJoinPublicRoom 
 
           <button
             onClick={onJoinPublicRoom}
-            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all ${BTN_PRESS} ${inkBorder} ${hardShadowSm} ${dark
               ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
               : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
               }`}
@@ -90,7 +91,7 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom, onJoinPublicRoom 
 
           <button
             onClick={onCreateRoom}
-            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+            className={`group mb-3 w-full rounded-2xl border-2 p-4 text-left transition-all ${BTN_PRESS} ${inkBorder} ${hardShadowSm} ${dark
                 ? 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
                 : 'bg-white text-stone-900 hover:bg-stone-100'
               }`}
@@ -106,7 +107,7 @@ export default function HomeScreen({ onCreateRoom, onJoinRoom, onJoinPublicRoom 
           {!showJoin ? (
             <button
               onClick={() => setShowJoin(true)}
-              className={`w-full rounded-2xl border-2 p-4 text-left transition-all active:translate-x-1 active:translate-y-1 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+              className={`w-full rounded-2xl border-2 p-4 text-left transition-all ${BTN_PRESS} ${inkBorder} ${hardShadowSm} ${dark
                 ? 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700'
                 : 'bg-white text-stone-900 hover:bg-stone-100'
                 }`}

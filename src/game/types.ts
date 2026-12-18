@@ -32,6 +32,7 @@ export type RoomSession = {
   started: boolean;
   turnsPerPlayer: number;
   usedWords: string[];
+  resultEndsAt: number | null; 
 };
 
 export type RoomMessage =

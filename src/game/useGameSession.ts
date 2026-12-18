@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Difficulty, RoomSession } from "./types";
 import { pickWord } from "./words";
 
-const ROUND_MS = 60_000;
+const ROUND_MS = 20_000;
 const DEFAULT_TURNS_PER_PLAYER = 2;
+const RESULT_MS = 3_000;
 
 type Setup = {
   difficulty: Difficulty;
@@ -47,6 +48,7 @@ export function useGameSession(
         currentWord: word,
         usedWords: [...session.usedWords, word],
         timerEnd: null,
+        resultEndsAt: null,
         roundOutcome: null,
         winnerId: null,
         started: true,
@@ -62,6 +64,7 @@ export function useGameSession(
       ...session,
       phase: "drawing",
       timerEnd: Date.now() + ROUND_MS,
+      resultEndsAt: null,
     });
     setNow(Date.now());
   }, [session, role, setSessionAsDrawer]);
@@ -83,9 +86,8 @@ export function useGameSession(
         if (winner && p.id === winner.id) return { ...p, score: p.score + 1 };
         if (outcome === "guessed" && drawer && p.id === drawer.id)
           return { ...p, score: p.score + 1 };
-        if (outcome === "skipped" && drawer) {
+        if (outcome === "skipped" && drawer && p.id === drawer.id)
           return { ...p, score: Math.max(0, p.score - 1) };
-        }
         return p;
       });
 
@@ -94,6 +96,7 @@ export function useGameSession(
         phase: "result",
         players: nextPlayers,
         timerEnd: null,
+        resultEndsAt: Date.now() + RESULT_MS,
         roundOutcome: outcome,
         winnerId,
       });
@@ -101,7 +104,6 @@ export function useGameSession(
     [session, role, setSessionAsDrawer],
   );
 
-  // Reset when phase leaves 'result':
   useEffect(() => {
     if (session?.phase === "drawing") {
       roundEndedRef.current = false;
@@ -112,7 +114,11 @@ export function useGameSession(
     if (!session || role !== "drawer") return;
     const isLast = session.roundIndex + 1 >= session.totalRounds;
     if (isLast) {
-      setSessionAsDrawer({ ...session, phase: "over" });
+      setSessionAsDrawer({
+        ...session,
+        phase: "over",
+        resultEndsAt: null,
+      });
       return;
     }
 
@@ -139,12 +145,13 @@ export function useGameSession(
       usedWords: [...session.usedWords, word],
       players: nextPlayers,
       timerEnd: null,
+      resultEndsAt: null,
       roundOutcome: null,
       winnerId: null,
     });
   }, [session, role, setSessionAsDrawer]);
 
-  // Tick for guesser display + auto-end for drawer.
+  // Tick for guesser display + auto-end for drawer (during drawing phase).
   useEffect(() => {
     const phase = session?.phase;
     const timerEnd = session?.timerEnd;
@@ -164,6 +171,37 @@ export function useGameSession(
     return () => clearInterval(id);
   }, [session?.phase, session?.timerEnd, role, endRound]);
 
+  // Tick during result phase for countdown display.
+  useEffect(() => {
+    if (session?.phase !== "result") return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [session?.phase, session?.roundIndex]);
+
+  // Derived countdown for the result screen.
+  const resultCountdown =
+    session?.phase === "result" && session.resultEndsAt
+      ? Math.max(0, Math.ceil((session.resultEndsAt - now) / 1000))
+      : 0;
+
+  // Auto-advance from result phase (drawer only).
+  useEffect(() => {
+    if (session?.phase !== "result") return;
+    if (role !== "drawer") return;
+    const endsAt = session.resultEndsAt;
+    if (!endsAt) return;
+
+    const tick = () => {
+      if (Date.now() >= endsAt) {
+        nextRound();
+      }
+    };
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [session?.phase, session?.resultEndsAt, role, nextRound]);
+
   const secondsLeft =
     session?.phase === "drawing" && session.timerEnd
       ? Math.max(0, Math.ceil((session.timerEnd - now) / 1000))
@@ -182,7 +220,6 @@ export function useGameSession(
         return { ...prev, [round]: [...existing, { playerId, text, correct }] };
       });
 
-      // NEW: tell the guesser whether their guess was right.
       broadcastGuessResult?.(playerId, correct);
 
       if (correct) {
@@ -194,6 +231,7 @@ export function useGameSession(
 
   return {
     secondsLeft,
+    resultCountdown,
     guessHistory,
     startGame,
     beginDrawing,

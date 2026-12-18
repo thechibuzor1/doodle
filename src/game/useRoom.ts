@@ -19,6 +19,7 @@ const initialState = (
   difficulty: "easy",
   currentWord: "",
   timerEnd: null,
+  resultEndsAt: null,    
   roundOutcome: null,
   winnerId: null,
   started: false,
