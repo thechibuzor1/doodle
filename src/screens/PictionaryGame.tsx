@@ -147,7 +147,18 @@ export default function PictionaryGame({
       (cid, correct) => broadcast({ type: 'guess:result', clientId: cid, correct }),
     );
 
-
+  useEffect(() => {
+    console.log('[session state]', {
+      phase: session?.phase,
+      role,
+      roundIndex: session?.roundIndex,
+      drawerId: session?.drawerId?.slice(0, 4),
+      clientId: clientId.slice(0, 4),
+      strokes: getStrokes().length,
+      at: Date.now(),
+    });
+  }, [session?.phase, session?.roundIndex, session?.drawerId, role, version, clientId, getStrokes]);
+  
   // Bind the refs
   useEffect(() => {
     recordGuessRef.current = recordGuess;
@@ -169,11 +180,14 @@ export default function PictionaryGame({
     if (role !== 'drawer') return;
 
     const strokes = getStrokes();
-    // Only broadcast when strokes actually changed (not on every view bump).
     if (strokes.length === lastCountRef.current) return;
     lastCountRef.current = strokes.length;
 
     const send = () => {
+      console.log('[broadcast strokes:full]', {
+        len: getStrokes().length,
+        at: Date.now(),
+      });
       broadcast({ type: 'strokes:full', strokes: getStrokes() });
       lastBroadcastRef.current = Date.now();
     };
@@ -193,6 +207,13 @@ export default function PictionaryGame({
   useEffect(() => {
     if (!session || session.phase !== 'reveal') return;
     if (role === 'drawer') {
+      console.log('[reveal clear effect]', {
+        roundIndex: session.roundIndex,
+        phase: session.phase,
+        role,
+        strokesBefore: getStrokes().length,
+        at: Date.now(),
+      });
       clear();
       broadcast({ type: 'strokes:full', strokes: [] });
     }

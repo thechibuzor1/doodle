@@ -121,6 +121,16 @@ export function useRoom(
       const msg = data as RoomMessage;
 
       if (msg.type === "state") {
+        console.log("[state received]", {
+          phase: msg.session.phase,
+          drawerId: msg.session.drawerId?.slice(0, 4),
+          started: msg.session.started,
+          players: msg.session.players.length,
+          myClientId: clientId.slice(0, 4),
+          myRole: roleRef.current,
+          at: Date.now(),
+        });
+        
         const local = sessionRef.current;
 
         // Tie-breaker: both devices bootstrapped locally before WS finished
@@ -279,6 +289,11 @@ export function useRoom(
       }
 
       if (msg.type === "strokes:full") {
+        console.log("[strokes:full received]", {
+          role: roleRef.current,
+          len: msg.strokes.length,
+          at: Date.now(),
+        });
         if (roleRef.current === "guesser") {
           onStrokesReceivedRef.current?.(msg.strokes);
         }

@@ -1056,6 +1056,10 @@ export function useCanvas(
       if (pointersRef.current.size === 0) {
         if (currentStrokeRef.current) {
           strokesRef.current.push(currentStrokeRef.current);
+          console.log("[stroke pushed]", {
+            total: strokesRef.current.length,
+            at: Date.now(),
+          });
           bumpVersion();
           currentStrokeRef.current = null;
           redoRef.current = [];
@@ -1063,8 +1067,6 @@ export function useCanvas(
         }
         pinchRef.current = null;
         dragPanRef.current = null;
-      } else if (pointersRef.current.size === 1) {
-        pinchRef.current = null;
       }
       render();
     },
@@ -1137,6 +1139,11 @@ export function useCanvas(
 
   const clear = useCallback(() => {
     if (strokesRef.current.length === 0) return;
+    console.log("[clear]", {
+      from: strokesRef.current.length,
+      at: Date.now(),
+      caller: new Error().stack?.split("\n").slice(1, 4).join(" | "),
+    });
     redoRef.current = [...strokesRef.current];
     strokesRef.current = [];
     bumpVersion();
@@ -1152,6 +1159,12 @@ export function useCanvas(
 
   const setStrokes = useCallback(
     (next: Stroke[], options?: { persist?: boolean }) => {
+      console.log("[setStrokes]", {
+        from: strokesRef.current.length,
+        to: next.length,
+        at: Date.now(),
+        caller: new Error().stack?.split("\n").slice(1, 4).join(" | "),
+      });
       strokesRef.current = next;
       redoRef.current = [];
       currentStrokeRef.current = null;
