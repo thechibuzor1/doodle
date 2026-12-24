@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../lib/themeContext';
 import { sfx } from '../lib/sound';
 import type { RoomSession } from '../game/types';
+import type { GuessEntry } from '../game/useGameSession';
 
 type Props = {
   session: RoomSession;
@@ -11,6 +12,7 @@ type Props = {
   soundOn?: boolean;
   onToggleSound?: () => void;
   wrongSeq?: number;
+  guessHistory?: GuessEntry[];
 };
 
 export default function GuesserHUD({
@@ -21,6 +23,7 @@ export default function GuesserHUD({
   soundOn = true,
   onToggleSound,
   wrongSeq = 0,
+  guessHistory
 }: Props) {
   const theme = useTheme();
   const dark = theme === 'dark';
@@ -182,6 +185,44 @@ export default function GuesserHUD({
         </ul>
       </div>
 
+      {/* Guess history */}
+      {session.phase === 'drawing' && guessHistory && guessHistory.length > 0 && (
+        <div
+          className={`fixed bottom-[76px] left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl border-2 px-3 py-2 ${inkBorder} ${dark ? 'bg-neutral-900/95' : 'bg-[#FFFDF7]/95'}`}
+        >
+          <div className="max-h-24 space-y-0.5 overflow-y-auto">
+            {guessHistory.slice(-4).map((g, i) => {
+              const player = session.players.find((p) => p.id === g.playerId);
+              const isMine = g.playerId === clientId;
+              const isCorrect = g.correct === true;
+              const isWrong = g.correct === false;
+              return (
+                <div
+                  key={i}
+                  className={`flex items-center gap-1.5 text-xs ${isCorrect ? 'font-black' : ''}`}
+                >
+                  <span
+                    className={`max-w-[90px] shrink-0 truncate font-bold ${isMine ? 'text-amber-500' : ''
+                      }`}
+                  >
+                    {player?.name ?? 'Someone'}:
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 truncate ${isWrong ? 'opacity-50' : ''
+                      }`}
+                  >
+                    {g.text}
+                  </span>
+                  <span className="shrink-0">
+                    {isCorrect ? '✅' : isWrong ? '❌' : '…'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Guess input */}
       {session.phase === 'drawing' && (
         <div
@@ -189,17 +230,17 @@ export default function GuesserHUD({
             }`}
         >
           <style>{`
-            @keyframes guessShake {
-              0%, 100% { transform: translateX(0); }
-              20% { transform: translateX(-7px) rotate(-0.6deg); }
-              40% { transform: translateX(7px) rotate(0.6deg); }
-              60% { transform: translateX(-5px); }
-              80% { transform: translateX(5px); }
-            }
-            .guess-shake {
-              animation: guessShake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-            }
-          `}</style>
+      @keyframes guessShake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-7px) rotate(-0.6deg); }
+        40% { transform: translateX(7px) rotate(0.6deg); }
+        60% { transform: translateX(-5px); }
+        80% { transform: translateX(5px); }
+      }
+      .guess-shake {
+        animation: guessShake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+      }
+    `}</style>
           <div className="flex gap-2">
             <input
               value={text}
@@ -238,6 +279,5 @@ export default function GuesserHUD({
           </div>
         </div>
       )}
-    </>
-  );
+    </>)
 }

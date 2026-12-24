@@ -13,7 +13,11 @@ type Setup = {
   totalRounds?: number;
 };
 
-type GuessEntry = { playerId: string; text: string; correct: boolean };
+export type GuessEntry = {
+  playerId: string;
+  text: string;
+  correct: boolean | null;
+};
 
 export function useGameSession(
   session: RoomSession | null,
@@ -66,7 +70,7 @@ export function useGameSession(
       ...session,
       phase: "drawing",
       timerEnd: Date.now() + ROUND_MS,
-      revealEndsAt: null,  
+      revealEndsAt: null,
       resultEndsAt: null,
     });
     setNow(Date.now());
@@ -99,7 +103,7 @@ export function useGameSession(
         phase: "result",
         players: nextPlayers,
         timerEnd: null,
-        revealEndsAt: null,  
+        revealEndsAt: null,
         resultEndsAt: Date.now() + RESULT_MS,
         roundOutcome: outcome,
         winnerId,
@@ -250,19 +254,49 @@ export function useGameSession(
       const target = session.currentWord.trim().toLowerCase();
       const correct = normalized === target;
 
-      setGuessHistoryByRound((prev) => {
-        const round = session.roundIndex;
-        const existing = prev[round] ?? [];
-        return { ...prev, [round]: [...existing, { playerId, text, correct }] };
-      });
-
       broadcastGuessResult?.(playerId, correct);
 
       if (correct) {
         endRound("guessed", playerId);
       }
+      // No longer records to guessHistoryByRound — that's done via recordGuess.
     },
     [session, role, endRound, broadcastGuessResult],
+  );
+
+  const recordGuess = useCallback(
+    (playerId: string, text: string) => {
+      if (!session) return;
+      setGuessHistoryByRound((prev) => {
+        const round = session.roundIndex;
+        const existing = prev[round] ?? [];
+        return {
+          ...prev,
+          [round]: [...existing, { playerId, text, correct: null }],
+        };
+      });
+    },
+    [session],
+  );
+
+  const recordGuessOutcome = useCallback(
+    (playerId: string, correct: boolean) => {
+      if (!session) return;
+      setGuessHistoryByRound((prev) => {
+        const round = session.roundIndex;
+        const existing = prev[round] ?? [];
+        // Find the most recent unresolved guess by this player.
+        const idx = [...existing]
+          .map((g, i) => ({ g, i }))
+          .reverse()
+          .find(({ g }) => g.playerId === playerId && g.correct === null)?.i;
+        if (idx === undefined) return prev;
+        const updated = [...existing];
+        updated[idx] = { ...updated[idx], correct };
+        return { ...prev, [round]: updated };
+      });
+    },
+    [session],
   );
 
   return {
@@ -275,5 +309,7 @@ export function useGameSession(
     endRound,
     nextRound,
     receiveGuess,
+    recordGuess,
+    recordGuessOutcome
   };
 }

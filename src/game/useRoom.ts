@@ -19,7 +19,7 @@ const initialState = (
   difficulty: "easy",
   currentWord: "",
   timerEnd: null,
-  resultEndsAt: null,    
+  resultEndsAt: null,
   revealEndsAt: null,
   roundOutcome: null,
   winnerId: null,
@@ -35,6 +35,7 @@ export function useRoom(
   onGuessReceived?: (playerId: string, text: string) => void,
   getSnapshot?: () => { strokes: Stroke[] } | null,
   onGuessResult?: (correct: boolean) => void,
+  onGuessOutcome?: (playerId: string, correct: boolean) => void,
 ) {
   const [clientId] = useState(() => getClientId());
   const [role, setRole] = useState<"drawer" | "guesser" | null>(null);
@@ -47,7 +48,11 @@ export function useRoom(
   const onStrokesReceivedRef = useRef(onStrokesReceived);
   const onGuessReceivedRef = useRef(onGuessReceived);
   const onGuessResultRef = useRef(onGuessResult);
+  const onGuessOutcomeRef = useRef(onGuessOutcome);
 
+  useEffect(() => {
+    onGuessOutcomeRef.current = onGuessOutcome;
+  }, [onGuessOutcome]);
   useEffect(() => {
     getSnapshotRef.current = getSnapshot;
   }, [getSnapshot]);
@@ -102,6 +107,14 @@ export function useRoom(
       sessionRef.current = remote;
       setSession(remote);
       setRole(nextRole);
+
+      // If we're a guesser and not yet in the player list, announce join.
+      if (
+        nextRole === "guesser" &&
+        !remote.players.some((p) => p.id === clientId)
+      ) {
+        transport.send({ type: "join", clientId, name: playerName });
+      }
     };
 
     const onMessage = (data: unknown) => {
@@ -260,9 +273,8 @@ export function useRoom(
       }
 
       if (msg.type === "guess") {
-        if (roleRef.current === "drawer") {
-          onGuessReceivedRef.current?.(msg.clientId, msg.text);
-        }
+        // Every tab sees the guess (for the guess list).
+        onGuessReceivedRef.current?.(msg.clientId, msg.text);
         return;
       }
 
@@ -285,6 +297,7 @@ export function useRoom(
       }
 
       if (msg.type === "guess:result") {
+        onGuessOutcomeRef.current?.(msg.clientId, msg.correct);
         if (msg.clientId === clientId) {
           onGuessResultRef.current?.(msg.correct);
         }

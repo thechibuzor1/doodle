@@ -64,14 +64,19 @@ export default function PictionaryGame({
 
 
   // --- Room connection ---
+  const recordGuessRef = useRef<(playerId: string, text: string) => void>(() => { });
+  const recordGuessOutcomeRef = useRef<(playerId: string, correct: boolean) => void>(() => { });
+
   const { clientId, role, session, broadcast, setSessionAsDrawer } = useRoom(
     roomCode,
     playerName,
     (strokes) => setStrokesRef.current(strokes),
-    (playerId, text) => receiveGuessRef.current(playerId, text),
+    (playerId, text) => recordGuessRef.current(playerId, text),           // ← now every tab
     () => getSnapshotRef.current?.() ?? null,
-    handleGuessResult
+    handleGuessResult,
+    (playerId, correct) => recordGuessOutcomeRef.current(playerId, correct),   // ← NEW
   );
+
 
   // --- Canvas state ---
   const [brush, setBrush] = useState<BrushSettings>(DEFAULT_BRUSH);
@@ -134,7 +139,7 @@ export default function PictionaryGame({
   }, [role, getStrokes]);
 
   // --- Game session ---
-  const { secondsLeft, resultCountdown, revealCountdown, startGame, beginDrawing, endRound, receiveGuess } =
+  const { secondsLeft, resultCountdown, revealCountdown, startGame, beginDrawing, endRound, receiveGuess, guessHistory, recordGuess, recordGuessOutcome } =
     useGameSession(
       session,
       role,
@@ -142,6 +147,15 @@ export default function PictionaryGame({
       (cid, correct) => broadcast({ type: 'guess:result', clientId: cid, correct }),
     );
 
+
+  // Bind the refs
+  useEffect(() => {
+    recordGuessRef.current = recordGuess;
+  }, [recordGuess]);
+
+  useEffect(() => {
+    recordGuessOutcomeRef.current = recordGuessOutcome;
+  }, [recordGuessOutcome]);
 
   // Bind receiveGuess into the wrapper.
   useEffect(() => {
@@ -378,8 +392,8 @@ export default function PictionaryGame({
 
           <span
             className={`mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-[11px] font-black uppercase tracking-wider ${inkBorder} ${isWaking
-                ? 'bg-amber-300 text-stone-950'
-                : 'bg-sky-300 text-stone-950'
+              ? 'bg-amber-300 text-stone-950'
+              : 'bg-sky-300 text-stone-950'
               }`}
           >
             {isWaking ? `Waking Server · ${joinElapsedSec}s` : 'Joining Room'}
@@ -395,10 +409,10 @@ export default function PictionaryGame({
           >
             <div
               className={`animate-stripe-slide h-full rounded-full transition-all duration-700 ${isSlow
-                  ? 'w-[88%] bg-amber-400'
-                  : isWaking
-                    ? 'w-[62%] bg-amber-300'
-                    : 'w-[32%] bg-sky-400'
+                ? 'w-[88%] bg-amber-400'
+                : isWaking
+                  ? 'w-[62%] bg-amber-300'
+                  : 'w-[32%] bg-sky-400'
                 }`}
             />
           </div>
@@ -426,8 +440,8 @@ export default function PictionaryGame({
               onExit();
             }}
             className={`mt-6 w-full rounded-xl border-2 py-2.5 text-xs font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
-                ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
-                : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+              ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+              : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
               }`}
           >
             ← Leave Room
@@ -811,6 +825,29 @@ export default function PictionaryGame({
         </div>
       )}
 
+      {role === 'drawer' && session.phase === 'drawing' && guessHistory.length > 0 && (
+        <div
+          className={`fixed left-4 top-1/2 z-10 w-56 -translate-y-1/2 rounded-2xl border-2 p-3 ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
+        >
+          <div className="mb-1.5 text-[10px] font-black uppercase tracking-wider opacity-60">
+            Guesses
+          </div>
+          <div className="max-h-48 space-y-1 overflow-y-auto">
+            {guessHistory.slice(-5).reverse().map((g, i) => (
+              <div key={i} className="flex items-center justify-between text-xs">
+                <span className="font-bold truncate">
+                  {session.players.find((p) => p.id === g.playerId)?.name ?? '?'}
+                </span>
+                <span className="ml-2 truncate opacity-80">{g.text}</span>
+                <span className="ml-1 shrink-0">
+                  {g.correct === true ? '✅' : g.correct === false ? '❌' : '…'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Guesser HUD */}
       {role === 'guesser' && session.phase === 'drawing' && (
         <GuesserHUD
@@ -822,6 +859,7 @@ export default function PictionaryGame({
           }}
           secondsLeft={secondsLeft}
           wrongSeq={wrongSeq}
+          guessHistory={guessHistory}
         />
       )}
 
@@ -1033,6 +1071,27 @@ export default function PictionaryGame({
             <p className="mb-6 mt-1 text-2xl font-black uppercase tracking-wide text-amber-500">
               {session.currentWord}
             </p>
+
+            {guessHistory.length > 0 && (
+              <div className="mb-6 space-y-1 text-left">
+                <div className="mb-2 text-[10px] font-black uppercase tracking-wider opacity-60">
+                  Guesses
+                </div>
+                {guessHistory.map((g, i) => {
+                  const player = session.players.find((p) => p.id === g.playerId);
+                  return (
+                    <div
+                      key={i}
+                      className={`text-xs ${g.correct === true ? 'font-bold text-emerald-500' : 'opacity-70'
+                        }`}
+                    >
+                      {player?.name ?? '?'}: {g.text}
+                      {g.correct === true && ' ✅'}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="mb-6 space-y-2 text-left text-sm">
               {[...session.players]
