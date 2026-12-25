@@ -71,10 +71,13 @@ export default function PictionaryGame({
     roomCode,
     playerName,
     (strokes) => setStrokesRef.current(strokes),
-    (playerId, text) => recordGuessRef.current(playerId, text),           // ← now every tab
+    (playerId, text) => {
+      recordGuessRef.current(playerId, text);
+      receiveGuessRef.current(playerId, text);
+    },
     () => getSnapshotRef.current?.() ?? null,
     handleGuessResult,
-    (playerId, correct) => recordGuessOutcomeRef.current(playerId, correct),   // ← NEW
+    (playerId, correct) => recordGuessOutcomeRef.current(playerId, correct),
   );
 
 
@@ -158,7 +161,7 @@ export default function PictionaryGame({
       at: Date.now(),
     });
   }, [session?.phase, session?.roundIndex, session?.drawerId, role, version, clientId, getStrokes]);
-  
+
   // Bind the refs
   useEffect(() => {
     recordGuessRef.current = recordGuess;
@@ -846,9 +849,10 @@ export default function PictionaryGame({
         </div>
       )}
 
+      {/* Desktop: full guess panel */}
       {role === 'drawer' && session.phase === 'drawing' && guessHistory.length > 0 && (
         <div
-          className={`fixed left-4 top-1/2 z-10 w-56 -translate-y-1/2 rounded-2xl border-2 p-3 ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
+          className={`fixed left-4 top-1/2 z-10 hidden w-56 -translate-y-1/2 rounded-2xl border-2 p-3 md:block ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
         >
           <div className="mb-1.5 text-[10px] font-black uppercase tracking-wider opacity-60">
             Guesses
@@ -866,6 +870,27 @@ export default function PictionaryGame({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Mobile: compact last-guess pill */}
+      {role === 'drawer' && session.phase === 'drawing' && guessHistory.length > 0 && (
+        <div
+          className={`fixed left-1/2 top-28 z-20 -translate-x-1/2 rounded-full border-2 px-3 py-1 text-xs md:hidden ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
+        >
+          {(() => {
+            const last = guessHistory[guessHistory.length - 1];
+            const player = session.players.find((p) => p.id === last.playerId);
+            return (
+              <>
+                <span className="font-bold">{player?.name ?? '?'}: </span>
+                <span className="opacity-80">{last.text}</span>
+                <span className="ml-1">
+                  {last.correct === true ? '✅' : last.correct === false ? '❌' : '…'}
+                </span>
+              </>
+            );
+          })()}
         </div>
       )}
 
