@@ -10,6 +10,7 @@ import { useTheme } from '../lib/themeContext';
 import type { BrushSettings, Stroke, Theme, Tool, TraceImage } from '../types';
 import { isSoundEnabled, setSoundEnabled, sfx } from '../lib/sound';
 import type { Difficulty } from '../game/types';
+import { QRCodeSVG } from 'qrcode.react';
 
 type Props = {
   roomCode: string;
@@ -482,31 +483,57 @@ export default function PictionaryGame({
             className={`mb-4 rounded-2xl border-2 p-4 ${inkBorder} ${dark ? 'bg-neutral-900' : 'bg-white'
               }`}
           >
-            <div className="mb-2 text-[10px] font-black uppercase tracking-wider opacity-60">
-              Share URL
+            <div className="mb-3 flex items-center justify-between">
+              <div className="text-[10px] font-black uppercase tracking-wider opacity-60">
+                Invite Players
+              </div>
+              <div className="rounded-full border-2 border-amber-500 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                Scan or Share
+              </div>
             </div>
-            <div className="flex gap-2">
-              <input
-                readOnly
-                value={location.href}
-                onFocus={(e) => e.currentTarget.select()}
-                className={`flex-1 rounded-lg border px-2.5 py-1.5 text-xs ${inkBorder} ${dark
-                  ? 'bg-neutral-950 text-neutral-400'
-                  : 'bg-stone-50 text-stone-600'
-                  }`}
-              />
-              <button
-                onClick={() => {
-                  sfx.pop();
-                  navigator.clipboard.writeText(location.href);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold ${dark
-                  ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                  : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-                  }`}
-              >
-                Copy
-              </button>
+
+            <div className="flex items-center gap-4">
+              {/* Desktop: big QR. Mobile: hide QR, just URL. */}
+              <div className="hidden shrink-0 rounded-xl bg-white p-2 sm:block">
+                <QRCodeSVG
+                  value={location.href}
+                  size={140}
+                  bgColor="#ffffff"
+                  fgColor="#1c1917"
+                  level="M"
+                  includeMargin={false}
+                />
+              </div>
+
+              {/* URL + copy */}
+              <div className="min-w-0 flex-1">
+                <p className="mb-2 text-xs font-semibold opacity-70">
+                  Scan with a phone camera to join.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={location.href}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className={`min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-[10px] ${inkBorder} ${dark
+                      ? 'bg-neutral-950 text-neutral-400'
+                      : 'bg-stone-50 text-stone-600'
+                      }`}
+                  />
+                  <button
+                    onClick={() => {
+                      sfx.pop();
+                      navigator.clipboard.writeText(location.href);
+                    }}
+                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold ${dark
+                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                      : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                      }`}
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -827,10 +854,9 @@ export default function PictionaryGame({
         </div>
       )}
 
-      {/* Desktop: full guess panel */}
       {role === 'drawer' && session.phase === 'drawing' && guessHistory.length > 0 && (
         <div
-          className={`fixed left-4 top-1/2 z-10 hidden w-56 -translate-y-1/2 rounded-2xl border-2 p-3 md:block ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
+          className={`fixed right-4 top-1/2 z-10 hidden w-56 -translate-y-1/2 rounded-2xl border-2 p-3 md:block ${inkBorder} ${hardShadowSm} ${dark ? 'bg-neutral-900/95 text-neutral-100' : 'bg-[#FFFDF7]/95 text-stone-900'}`}
         >
           <div className="mb-1.5 text-[10px] font-black uppercase tracking-wider opacity-60">
             Guesses
@@ -1187,8 +1213,8 @@ export default function PictionaryGame({
           <GuessedConfetti />
           <div
             className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark
-                ? 'bg-neutral-900 text-neutral-100'
-                : 'bg-[#FFFDF7] text-stone-900'
+              ? 'bg-neutral-900 text-neutral-100'
+              : 'bg-[#FFFDF7] text-stone-900'
               }`}
           >
             <span className="mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider bg-amber-300 text-stone-950">
@@ -1202,12 +1228,12 @@ export default function PictionaryGame({
                   <div
                     key={p.id}
                     className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${idx === 0
-                        ? dark
-                          ? 'bg-amber-400/15'
-                          : 'bg-amber-200/70'
-                        : dark
-                          ? 'bg-neutral-950'
-                          : 'bg-white'
+                      ? dark
+                        ? 'bg-amber-400/15'
+                        : 'bg-amber-200/70'
+                      : dark
+                        ? 'bg-neutral-950'
+                        : 'bg-white'
                       }`}
                   >
                     <span className="font-bold">
@@ -1229,8 +1255,8 @@ export default function PictionaryGame({
                     rematch();
                   }}
                   className={`flex-1 rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
-                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                      : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                    ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                    : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
                     }`}
                 >
                   Play Again
@@ -1242,8 +1268,8 @@ export default function PictionaryGame({
                   onExit();
                 }}
                 className={`flex-1 rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
-                    ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
-                    : 'bg-white text-stone-800 hover:bg-stone-100'
+                  ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                  : 'bg-white text-stone-800 hover:bg-stone-100'
                   }`}
               >
                 Home
