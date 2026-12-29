@@ -299,6 +299,24 @@ export function useGameSession(
     [session],
   );
 
+  const rematch = useCallback(() => {
+    if (!session || role !== "drawer") return;
+    setSessionAsDrawer({
+      ...session,
+      phase: "lobby",
+      roundIndex: 0,
+      started: false,
+      usedWords: [],
+      currentWord: "",
+      timerEnd: null,
+      resultEndsAt: null,
+      revealEndsAt: null,
+      roundOutcome: null,
+      winnerId: null,
+      players: session.players.map((p) => ({ ...p, score: 0 })),
+    });
+  }, [session, role, setSessionAsDrawer]);
+
   return {
     secondsLeft,
     resultCountdown,
@@ -310,6 +328,7 @@ export function useGameSession(
     nextRound,
     receiveGuess,
     recordGuess,
-    recordGuessOutcome
+    recordGuessOutcome,
+    rematch
   };
 }

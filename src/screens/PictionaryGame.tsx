@@ -142,25 +142,13 @@ export default function PictionaryGame({
   }, [role, getStrokes]);
 
   // --- Game session ---
-  const { secondsLeft, resultCountdown, revealCountdown, startGame, beginDrawing, endRound, receiveGuess, guessHistory, recordGuess, recordGuessOutcome } =
+  const { secondsLeft, resultCountdown, revealCountdown, startGame, beginDrawing, endRound, receiveGuess, guessHistory, recordGuess, recordGuessOutcome, rematch } =
     useGameSession(
       session,
       role,
       setSessionAsDrawer,
       (cid, correct) => broadcast({ type: 'guess:result', clientId: cid, correct }),
     );
-
-  useEffect(() => {
-    console.log('[session state]', {
-      phase: session?.phase,
-      role,
-      roundIndex: session?.roundIndex,
-      drawerId: session?.drawerId?.slice(0, 4),
-      clientId: clientId.slice(0, 4),
-      strokes: getStrokes().length,
-      at: Date.now(),
-    });
-  }, [session?.phase, session?.roundIndex, session?.drawerId, role, version, clientId, getStrokes]);
 
   // Bind the refs
   useEffect(() => {
@@ -187,10 +175,6 @@ export default function PictionaryGame({
     lastCountRef.current = strokes.length;
 
     const send = () => {
-      console.log('[broadcast strokes:full]', {
-        len: getStrokes().length,
-        at: Date.now(),
-      });
       broadcast({ type: 'strokes:full', strokes: getStrokes() });
       lastBroadcastRef.current = Date.now();
     };
@@ -210,13 +194,7 @@ export default function PictionaryGame({
   useEffect(() => {
     if (!session || session.phase !== 'reveal') return;
     if (role === 'drawer') {
-      console.log('[reveal clear effect]', {
-        roundIndex: session.roundIndex,
-        phase: session.phase,
-        role,
-        strokesBefore: getStrokes().length,
-        at: Date.now(),
-      });
+
       clear();
       broadcast({ type: 'strokes:full', strokes: [] });
     }
@@ -1209,8 +1187,8 @@ export default function PictionaryGame({
           <GuessedConfetti />
           <div
             className={`w-full max-w-md rounded-3xl border-2 p-8 text-center ${inkBorder} ${hardShadow} ${dark
-              ? 'bg-neutral-900 text-neutral-100'
-              : 'bg-[#FFFDF7] text-stone-900'
+                ? 'bg-neutral-900 text-neutral-100'
+                : 'bg-[#FFFDF7] text-stone-900'
               }`}
           >
             <span className="mb-3 inline-block rounded-full border-2 px-3.5 py-1 text-xs font-black uppercase tracking-wider bg-amber-300 text-stone-950">
@@ -1224,12 +1202,12 @@ export default function PictionaryGame({
                   <div
                     key={p.id}
                     className={`flex items-center justify-between rounded-xl border-2 px-3.5 py-2 ${inkBorder} ${idx === 0
-                      ? dark
-                        ? 'bg-amber-400/15'
-                        : 'bg-amber-200/70'
-                      : dark
-                        ? 'bg-neutral-950'
-                        : 'bg-white'
+                        ? dark
+                          ? 'bg-amber-400/15'
+                          : 'bg-amber-200/70'
+                        : dark
+                          ? 'bg-neutral-950'
+                          : 'bg-white'
                       }`}
                   >
                     <span className="font-bold">
@@ -1242,18 +1220,35 @@ export default function PictionaryGame({
                   </div>
                 ))}
             </div>
-            <button
-              onClick={() => {
-                sfx.pop();
-                onExit();
-              }}
-              className={`w-full rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider ${inkBorder} ${hardShadowSm} ${dark
-                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
-                }`}
-            >
-              Back to Home
-            </button>
+
+            <div className="flex gap-2">
+              {role === 'drawer' && (
+                <button
+                  onClick={() => {
+                    sfx.pop();
+                    rematch();
+                  }}
+                  className={`flex-1 rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                      : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                    }`}
+                >
+                  Play Again
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  sfx.pop();
+                  onExit();
+                }}
+                className={`flex-1 rounded-2xl border-2 py-3 text-sm font-black uppercase tracking-wider transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${inkBorder} ${hardShadowSm} ${dark
+                    ? 'bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
+                    : 'bg-white text-stone-800 hover:bg-stone-100'
+                  }`}
+              >
+                Home
+              </button>
+            </div>
           </div>
         </div>
       )}
