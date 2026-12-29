@@ -329,6 +329,15 @@ export default function PictionaryGame({
     };
   }, [session, role]);
 
+
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(id);
+  }, [copied]);
+
   // --- Loading ---
   if (!session || !role) {
     const isWaking = joinElapsedSec >= 5;
@@ -497,18 +506,18 @@ export default function PictionaryGame({
               <div className="hidden shrink-0 rounded-xl bg-white p-2 sm:block">
                 <QRCodeSVG
                   value={location.href}
-                  size={140}
+                  size={112}
                   bgColor="#ffffff"
                   fgColor="#1c1917"
                   level="M"
-                  includeMargin={false}
+                  marginSize={4}
                 />
               </div>
 
               {/* URL + copy */}
               <div className="min-w-0 flex-1">
                 <p className="mb-2 text-xs font-semibold opacity-70">
-                  Scan with a phone camera to join.
+                  Join this room.
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -524,13 +533,19 @@ export default function PictionaryGame({
                     onClick={() => {
                       sfx.pop();
                       navigator.clipboard.writeText(location.href);
+                      setCopied(true);
                     }}
-                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold ${dark
-                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                      : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
+                    disabled={copied}
+                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${copied
+                        ? dark
+                          ? 'bg-emerald-400 text-stone-950'
+                          : 'bg-emerald-500 text-white'
+                        : dark
+                          ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                          : 'bg-stone-900 text-amber-300 hover:bg-stone-800'
                       }`}
                   >
-                    Copy
+                    {copied ? '✓ Copied' : 'Copy'}
                   </button>
                 </div>
               </div>
